@@ -19,3 +19,8 @@ build/
 .env.*
 .vscode/
 .idea/
+bin/
+obj/
+.vs/
+*.user
+*.suo

@@ -1,0 +1,118 @@
+using Microsoft.Data.Sqlite;
+
+namespace ActivityTracker;
+
+// 仅由托盘的消息线程访问。事务成功前保留增量，失败时下次重试。
+public sealed class History : IDisposable
+{
+    private readonly SqliteConnection db;
+    private readonly Dictionary<DateOnly, Day> pending = [];
+
+    public History(string path)
+    {
+        db = new(new SqliteConnectionStringBuilder
+        {
+            DataSource = path, Pooling = false, DefaultTimeout = 5
+        }.ToString());
+        db.Open();
+        using var version = Command("PRAGMA user_version");
+        if ((long)version.ExecuteScalar()! > 1)
+            throw new InvalidDataException("预览库版本过高");
+        Execute("""
+            PRAGMA journal_mode=WAL;
+            PRAGMA busy_timeout=5000;
+            PRAGMA synchronous=FULL;
+            CREATE TABLE IF NOT EXISTS daily(day TEXT PRIMARY KEY, awake INTEGER NOT NULL);
+            CREATE TABLE IF NOT EXISTS usage(
+                day TEXT NOT NULL, app TEXT NOT NULL, focus INTEGER NOT NULL,
+                audio INTEGER NOT NULL, standby INTEGER NOT NULL, uses INTEGER NOT NULL,
+                PRIMARY KEY(day,app)) WITHOUT ROWID;
+            CREATE INDEX IF NOT EXISTS by_app ON usage(app,day);
+            CREATE TABLE IF NOT EXISTS segments(
+                id INTEGER PRIMARY KEY, day TEXT NOT NULL, app TEXT NOT NULL,
+                start_ms INTEGER NOT NULL, duration INTEGER NOT NULL);
+            CREATE INDEX IF NOT EXISTS by_day ON segments(day,id);
+            CREATE TABLE IF NOT EXISTS settings(key TEXT PRIMARY KEY, value TEXT NOT NULL);
+            PRAGMA user_version=1;
+            """);
+    }
+
+    private SqliteCommand Command(string sql, params object[] args)
+    {
+        var cmd = db.CreateCommand();
+        cmd.CommandText = sql;
+        for (int i = 0; i < args.Length; i++) cmd.Parameters.AddWithValue($"@p{i}", args[i]);
+        return cmd;
+    }
+
+    private void Execute(string sql, params object[] args)
+    {
+        using var cmd = Command(sql, args);
+        cmd.ExecuteNonQuery();
+    }
+
+    public void Add(DateOnly date, long elapsed, FocusSpan? span)
+    {
+        if (!pending.TryGetValue(date, out var day)) pending[date] = day = new(date);
+        day.Awake += elapsed;
+        if (span != null) day.Append(span);
+    }
+
+    public Day Read(DateOnly date)
+    {
+        var day = new Day(date);
+        using var total = Command("SELECT awake FROM daily WHERE day=@p0", date);
+        day.Awake = (long?)total.ExecuteScalar() ?? 0;
+        using var spans = Command("""
+            SELECT app,start_ms,duration FROM segments WHERE day=@p0 ORDER BY id
+            """, date);
+        using var reader = spans.ExecuteReader();
+        while (reader.Read())
+            day.Append(new(reader.GetString(0), reader.GetInt64(1), reader.GetInt64(2), true));
+        if (pending.TryGetValue(date, out var buffer))
+        {
+            day.Awake += buffer.Awake;
+            foreach (var span in buffer.Spans) day.Append(span);
+        }
+        return day;
+    }
+
+    public void Flush()
+    {
+        if (pending.Count == 0) return;
+        using var transaction = db.BeginTransaction();
+        foreach (var (date, day) in pending)
+        {
+            Execute("""
+                INSERT INTO daily VALUES(@p0,@p1)
+                ON CONFLICT(day) DO UPDATE SET awake=awake+excluded.awake
+                """, date, day.Awake);
+            foreach (var span in day.Spans)
+            {
+                Execute("""
+                    INSERT INTO usage VALUES(@p0,@p1,@p2,0,0,@p3)
+                    ON CONFLICT(day,app) DO UPDATE SET focus=focus+excluded.focus, uses=uses+excluded.uses
+                    """, date, span.App, span.Duration, span.NewUse ? 1 : 0);
+                if (!span.NewUse)
+                {
+                    using var extend = Command("""
+                        UPDATE segments SET duration=duration+@p2
+                        WHERE id=(SELECT MAX(id) FROM segments WHERE day=@p0) AND app=@p1
+                        """, date, span.App, span.Duration);
+                    if (extend.ExecuteNonQuery() == 1) continue;
+                }
+                Execute("""
+                    INSERT INTO segments(day,app,start_ms,duration) VALUES(@p0,@p1,@p2,@p3)
+                    """, date, span.App, span.Start, span.Duration);
+            }
+        }
+        transaction.Commit();
+        pending.Clear();
+    }
+
+    public void Dispose()
+    {
+        try { Flush(); }
+        finally { db.Dispose(); }
+    }
+}

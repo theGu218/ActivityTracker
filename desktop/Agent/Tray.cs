@@ -1,0 +1,143 @@
+using Microsoft.Data.Sqlite;
+using System.Diagnostics;
+
+namespace ActivityTracker;
+
+internal sealed class Tray : ApplicationContext
+{
+    private readonly History history;
+    private readonly FocusClock clock;
+    private readonly NotifyIcon icon = new();
+    private readonly ContextMenuStrip menu = new();
+    private readonly ToolStripMenuItem toggle = new();
+    private readonly System.Windows.Forms.Timer pulse = new() { Interval = 1000 };
+    private readonly CancellationTokenSource stop = new();
+    private long flushed = Environment.TickCount64;
+    private bool paused, saveFailed, quitting, disposed;
+    private Process? panel;
+    private readonly bool silent;
+
+    public Tray(History history, bool silent)
+    {
+        this.silent = silent;
+        this.history = history;
+        clock = new(history.Read);
+        clock.Recorded += history.Add;
+        icon.Icon = TrayArt.Make();
+        icon.ContextMenuStrip = menu;
+        icon.DoubleClick += (_, _) => OpenPanel();
+        menu.Items.Add("查看今日专注", null, (_, _) => OpenPanel());
+        menu.Items.Add(toggle);
+        toggle.Click += (_, _) => Handle(paused ? ActionId.Resume : ActionId.Pause);
+        menu.Items.Add("保存并退出", null, (_, _) => Handle(ActionId.Exit));
+        pulse.Tick += (_, _) => SampleNow();
+        SampleNow();
+        icon.Visible = true;
+        pulse.Start();
+        Application.Idle += Start;
+    }
+
+    private async void Start(object? sender, EventArgs args)
+    {
+        Application.Idle -= Start;
+        if (!silent) OpenPanel();
+        try { await Bridge.Serve(Handle, stop.Token); }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            icon.ShowBalloonTip(4000, "ActivityTracker", "本地连接失败，请重启桌面版。", ToolTipIcon.Error);
+        }
+    }
+
+    private void OpenPanel()
+    {
+        if (quitting) return;
+        try
+        {
+            if (panel is { HasExited: false })
+            {
+                panel.Refresh();
+                TrayArt.Activate(panel.MainWindowHandle);
+                return;
+            }
+            panel?.Dispose();
+            panel = Process.Start(new ProcessStartInfo(
+                Path.Combine(AppContext.BaseDirectory, "ui", "ActivityTracker.Panel.exe"))
+                { UseShellExecute = false });
+        }
+        catch (Exception ex) when (ex is System.ComponentModel.Win32Exception or InvalidOperationException)
+        {
+            panel = null;
+            icon.ShowBalloonTip(4000, "无法打开看板", "请检查安装目录中的 ui 文件夹。", ToolTipIcon.Error);
+        }
+    }
+
+    private void SampleNow()
+    {
+        long tick = Environment.TickCount64;
+        if (!paused || clock.Today.Date != DateOnly.FromDateTime(DateTime.Now))
+        {
+            try
+            {
+                clock.Observe(DateTime.Now, tick, paused ? default : Foreground.Read());
+                if (paused) clock.Reset();
+            }
+            catch (SqliteException) { clock.Reset(); saveFailed = true; }
+        }
+        if (tick - flushed >= 30_000) Save();
+        var span = TimeSpan.FromMilliseconds(clock.Today.Focus);
+        toggle.Text = paused ? "继续记录" : "暂停记录";
+        icon.Text = $"ActivityTracker · 今日专注 {span:hh\\:mm\\:ss}" +
+            (saveFailed ? " · 保存失败" : paused ? " · 已暂停" : "");
+        if (quitting) ExitThread();
+    }
+
+    private void Save()
+    {
+        flushed = Environment.TickCount64;
+        try { history.Flush(); saveFailed = false; }
+        catch (SqliteException)
+        {
+            saveFailed = true;
+            icon.ShowBalloonTip(4000, "保存失败", "数据仍在内存中，请检查磁盘并重试。", ToolTipIcon.Error);
+        }
+    }
+
+    private Snapshot Handle(ActionId action)
+    {
+        if (action == ActionId.Show) OpenPanel();
+        if (action is ActionId.Pause or ActionId.Exit && !quitting)
+        {
+            SampleNow();
+            clock.Reset();
+            paused = true;
+            Save();
+            quitting = action == ActionId.Exit && !saveFailed;
+        }
+        else if (action == ActionId.Resume && paused && !quitting)
+        {
+            paused = false;
+            SampleNow();
+        }
+        toggle.Text = paused ? "继续记录" : "暂停记录";
+        var day = clock.Today;
+        int window = panel is { HasExited: false } ? panel.Id : 0;
+        return new(Environment.ProcessId, window, paused, saveFailed, day.Awake, day.Focus, day.Spans.ToArray());
+    }
+
+    protected override void Dispose(bool disposing)
+    {
+        if (disposing && !disposed)
+        {
+            disposed = true;
+            Application.Idle -= Start;
+            stop.Cancel();
+            pulse.Dispose();
+            panel?.Dispose();
+            icon.Icon?.Dispose();
+            icon.Dispose();
+            menu.Dispose();
+            stop.Dispose();
+        }
+        base.Dispose(disposing);
+    }
+}
