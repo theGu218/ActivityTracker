@@ -47,6 +47,8 @@
    <StackPanel Orientation="Horizontal" DockPanel.Dock="Right" VerticalAlignment="Center">
     <Ellipse Name="Lamp" Width="8" Height="8" Fill="#059881" Margin="0,0,8,0"/>
     <TextBlock Name="Status" Text="正在连接" VerticalAlignment="Center" Margin="0,0,20,0"/>
+    <Button Name="EditList" Click="OnEditList" Content="挂机名单" IsEnabled="False"
+            Margin="0,0,10,0" Background="#35535B"/>
     <Button Name="Toggle" Click="OnToggle" Content="暂停记录" IsEnabled="False"/>
    </StackPanel>
    <StackPanel>

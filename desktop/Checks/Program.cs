@@ -150,4 +150,8 @@ Check(report.Focus == "03:00:00" && report.Idle == "01:00:00" && report.Awake ==
       report.Rows.Length == 2 && report.Companions.Length == 2 &&
       Overview.Duration(90000000) == "25:00:00", "看板主副分开，多应用并行累计超过一天也不回绕");
 
+Check(AllowlistEditor.Parse("MuMuPlayer.exe\r\n\n MuMuNxMain.exe \nnotepad.exe")
+          .SequenceEqual(["mumu","notepad.exe"]) && AllowlistEditor.Parse("  ").Length == 0,
+      "看板名单编辑器按行去重，并可清空");
+
 if (args.Length > 0) await Smoke.Run(Path.GetFullPath(args[0]), args.Contains("--ui"));

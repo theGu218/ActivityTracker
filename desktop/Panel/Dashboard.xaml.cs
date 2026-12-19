@@ -10,6 +10,7 @@ public partial class Dashboard : Window
     private readonly DispatcherTimer timer = new() { Interval = TimeSpan.FromSeconds(2) };
     private bool busy, paused;
     private int failures;
+    private string[] allowed = [];
 
     public Dashboard()
     {
@@ -18,6 +19,12 @@ public partial class Dashboard : Window
         Loaded += async (_, _) => { timer.Start(); await Refresh(ActionId.Read); };
         timer.Tick += async (_, _) => await Refresh(ActionId.Read);
         Closed += (_, _) => timer.Stop();
+    }
+
+    private async void OnEditList(object sender, RoutedEventArgs args)
+    {
+        var editor = new AllowlistEditor(allowed) { Owner = this };
+        if (editor.ShowDialog() == true) await Refresh(ActionId.Read);
     }
 
     private async void OnToggle(object sender, RoutedEventArgs args) =>
@@ -32,6 +39,8 @@ public partial class Dashboard : Window
             var snapshot = await Bridge.Send(action, 2500);
             failures = 0;
             paused = snapshot.Paused;
+            allowed = snapshot.Allowed;
+            EditList.IsEnabled = true;
             Toggle.IsEnabled = true;
             Toggle.Content = paused ? "继续记录" : "暂停记录";
             Status.Text = snapshot.SaveFailed ? "保存失败，等待重试" : paused ? "已暂停" : "正在记录";
@@ -47,6 +56,7 @@ public partial class Dashboard : Window
             Status.Text = "后台连接中断";
             Lamp.Fill = Brushes.DarkOrange;
             Toggle.IsEnabled = false;
+            EditList.IsEnabled = false;
             if (++failures >= 2) Close();
         }
         finally { busy = false; }
