@@ -53,3 +53,5 @@ Check(Foreground.Group("MuMuNxMain.exe") == "mumu" &&
 var current = Foreground.Read();
 Check(current.IdleMs >= 0 && (current.App == null || !current.App.Contains('\\')),
       "真实 Windows 采样只返回应用标识和闲置毫秒");
+
+if (args.Length > 0) await Smoke.Run(Path.GetFullPath(args[0]), args.Contains("--ui"));
