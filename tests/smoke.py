@@ -42,7 +42,19 @@ def smoke(command):
                     raise RuntimeError("启动失败或已有实例运行")
                 time.sleep(.1)
             subprocess.run(args, env=env, check=True, timeout=8)
-            time.sleep(5)
+            assert "afk" in call("settings")
+            assert isinstance(call("apps"), list)
+            assert "ActivityTracker" in call("changelog")
+            for route in ("/", "/style.css", "/app.js"):
+                conn = HTTPConnection("127.0.0.1", port, timeout=5)
+                conn.request("GET", route)
+                response = conn.getresponse()
+                assert response.status == 200 and response.read()
+            for _ in range(int(os.getenv("TRACKER_SMOKE_SECONDS", 5))):
+                time.sleep(1)
+                if _ % 10 == 9:
+                    assert call("stats")["error"] == ""
+                    print("elapsed:", _+1, "rss_MiB:", round(psutil.Process(proc.pid).memory_info().rss/2**20,1))
             info = call("stats")
             parent = psutil.Process(proc.pid)
             mem = [p.memory_info() for p in [parent, *parent.children(recursive=True)]]
@@ -50,6 +62,12 @@ def smoke(command):
                   "working_set_MiB:", round(sum(m.rss for m in mem) / 2**20,1),
                   "private_MiB:", round(sum(m.private for m in mem) / 2**20,1))
             assert info["awake"] > 0
+            if info["awake"] > 35000:
+                snapshot = sqlite3.connect((home/"activity.db").as_uri()+"?mode=ro", uri=True)
+                try:
+                    assert snapshot.execute("SELECT SUM(awake) FROM daily").fetchone()[0] >= 25000
+                finally:
+                    snapshot.close()
             assert info["focus"] + info["idle"] == info["awake"]
             assert info["audio_state"] in ("正常","部分可用","无可用输出")
             call("shutdown","POST")

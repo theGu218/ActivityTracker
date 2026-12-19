@@ -9,6 +9,7 @@ venv/
 logs/
 data/
 bootstrap.ini
+session.key
 dist/
 build/
 .pytest_cache/
