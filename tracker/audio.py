@@ -53,13 +53,18 @@ def sessions():
 def levels(outputs):
     audible, loud = set(), set()
     for volume, meters in outputs:
-        if not meters or volume.GetMute() or volume.GetMasterVolumeLevelScalar() <= 0:
+        try:
+            if not meters or volume.GetMute() or volume.GetMasterVolumeLevelScalar() <= 0:
+                continue
+        except Exception:
+            # 设备热拔插只影响当前端点，下轮枚举会移除它。
             continue
         for exe, session, meter in meters:
             try:
                 if not session.GetMute() and session.GetMasterVolume() > 0:
+                    peak = meter.GetPeakValue()
                     audible.add(exe)
-                    if meter.GetPeakValue() > .001:
+                    if peak > .001:
                         loud.add(exe)
             except Exception:  # 会话可在两次读取之间释放
                 continue

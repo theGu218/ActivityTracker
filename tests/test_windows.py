@@ -1,12 +1,36 @@
 import unittest
+from unittest.mock import Mock
 import os
 from pathlib import Path
 from tempfile import TemporaryDirectory
 
-from tracker.audio import Gate
+from tracker.audio import Gate, levels
 
 
 class SoundTests(unittest.TestCase):
+    def test_unplugged_output_does_not_hide_other_audio(self):
+        disconnected = Mock()
+        disconnected.GetMute.side_effect = OSError("模拟拔出耳机")
+        volume = Mock()
+        volume.GetMute.return_value = False
+        volume.GetMasterVolumeLevelScalar.return_value = 0.4
+        session = Mock()
+        session.GetMute.return_value = False
+        session.GetMasterVolume.return_value = 0.5
+        meter = Mock()
+        meter.GetPeakValue.return_value = 0.2
+        meters = [("music.exe", session, meter)]
+        self.assertEqual(levels([(disconnected, meters), (volume, meters)]),
+                         ({"music.exe"}, {"music.exe"}))
+        session.GetMute.return_value = True
+        self.assertEqual(levels([(volume, meters)]), (set(), set()))
+        session.GetMute.return_value = False
+        volume.GetMute.return_value = True
+        self.assertEqual(levels([(volume, meters)]), (set(), set()))
+        volume.GetMute.return_value = False
+        meter.GetPeakValue.side_effect = OSError("失效会话")
+        self.assertEqual(levels([(volume, meters)]), (set(), set()))
+
     def test_ignore_ping_and_stop_on_mute(self):
         g = Gate()
         self.assertFalse(g.update(0, {"qq"}, {"qq"}))
