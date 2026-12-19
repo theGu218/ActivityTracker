@@ -1,13 +1,28 @@
 namespace ActivityTracker;
 
-public readonly record struct Sample(string? App, long IdleMs);
+public readonly record struct Sample(string? App, long IdleMs, string[]? Audio = null, string[]? Standby = null);
 public record FocusSpan(string App, long Start, long Duration, bool NewUse);
+public record BackgroundSpan(string App, long Start, long Duration, bool Audio);
 public sealed class Day(DateOnly date)
 {
     public DateOnly Date { get; } = date;
     public long Awake { get; set; }
     public long Focus { get; private set; }
     public List<FocusSpan> Spans { get; } = [];
+    public List<BackgroundSpan> Background { get; } = [];
+    private readonly Dictionary<string, int> tails = [];
+
+    public void AddBackground(BackgroundSpan span)
+    {
+        if (tails.TryGetValue(span.App, out int index) && Background[index].Start == span.Start &&
+            Background[index].Audio == span.Audio)
+            Background[index] = span with { Duration = Background[index].Duration + span.Duration };
+        else
+        {
+            tails[span.App] = Background.Count;
+            Background.Add(span);
+        }
+    }
 
     public void Append(FocusSpan span)
     {
@@ -23,6 +38,8 @@ public sealed class FocusClock(Func<DateOnly, Day>? load = null)
 {
     public Day Today { get; private set; } = new(default);
     public event Action<DateOnly, long, FocusSpan?>? Recorded;
+    public event Action<DateOnly, BackgroundSpan>? Accompanied;
+    private Dictionary<string, BackgroundSpan> active = [];
     private DateTime start;
     private long tick;
     private Sample previous;
@@ -43,7 +60,7 @@ public sealed class FocusClock(Func<DateOnly, Day>? load = null)
             }
             else Settle(start, elapsed, previous.IdleMs);
         }
-        else last = null;
+        else Reset();
         SelectDay(now);
         start = now;
         tick = monotonicMs;
@@ -54,12 +71,15 @@ public sealed class FocusClock(Func<DateOnly, Day>? load = null)
     {
         start = default;
         last = null;
+        active.Clear();
     }
 
     private void SelectDay(DateTime time)
     {
         var date = DateOnly.FromDateTime(time);
-        if (Today.Date != date) Today = load?.Invoke(date) ?? new(date);
+        if (Today.Date == date) return;
+        active.Clear();
+        Today = load?.Invoke(date) ?? new(date);
     }
 
     private void Settle(DateTime at, long ms, long idle)
@@ -68,8 +88,11 @@ public sealed class FocusClock(Func<DateOnly, Day>? load = null)
         {
             SelectDay(at);
             long part = Math.Min(ms, (long)Math.Ceiling((at.Date.AddDays(1) - at).TotalMilliseconds));
+            bool playing = previous.App is string current && previous.Audio?.Contains(current) == true;
+            long focus = playing ? part : Math.Clamp(180_000 - idle, 0, part);
+            // 阈值两侧分别结算，专注结束后挂机应用可以接续。
+            if (focus > 0) part = focus;
             Today.Awake += part;
-            long focus = Math.Clamp(180_000 - idle, 0, part);
             FocusSpan? span = null;
             if (previous.App is string app && focus > 0)
             {
@@ -77,10 +100,34 @@ public sealed class FocusClock(Func<DateOnly, Day>? load = null)
                 Today.Append(span);
             }
             Recorded?.Invoke(Today.Date, part, span);
+            Accompany(at, part, span?.App);
             last = focus == part ? previous.App : null;
             at = at.AddMilliseconds(part);
             idle += part;
             ms -= part;
         }
+    }
+
+    private void Accompany(DateTime at, long part, string? focus)
+    {
+        if (previous.Audio is not { Length: > 0 } && previous.Standby is not { Length: > 0 })
+        {
+            active.Clear();
+            return;
+        }
+        var next = new Dictionary<string, BackgroundSpan>();
+        void Count(string app, bool audio)
+        {
+            if (app == focus || next.ContainsKey(app)) return;
+            long since = active.TryGetValue(app, out var lastSpan) && lastSpan.Audio == audio
+                ? lastSpan.Start : new DateTimeOffset(at).ToUnixTimeMilliseconds();
+            var delta = new BackgroundSpan(app, since, part, audio);
+            next.Add(app, delta);
+            Today.AddBackground(delta);
+            Accompanied?.Invoke(Today.Date, delta);
+        }
+        foreach (string app in previous.Audio ?? []) Count(app, true);
+        foreach (string app in previous.Standby ?? []) Count(app, false);
+        active = next;
     }
 }

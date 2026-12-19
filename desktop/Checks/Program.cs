@@ -54,4 +54,28 @@ var current = Foreground.Read();
 Check(current.IdleMs >= 0 && (current.App == null || !current.App.Contains('\\')),
       "真实 Windows 采样只返回应用标识和闲置毫秒");
 
+var four = new FocusClock();
+for (int second = 0; second <= 14400; second++)
+{
+    string app = second < 7200 ? "code.exe" : "msedge.exe";
+    long idle = second < 10800 ? 0 : 180000 + (second - 10800L) * 1000;
+    four.Observe(noon.AddSeconds(second), second * 1000L,
+        new(app, idle, ["cloudmusic.exe"], second >= 3600 ? ["mumu", "mumu", "cloudmusic.exe"] : []));
+}
+Check(four.Today.Awake == 14400000 && four.Today.Focus == 10800000 &&
+      four.Today.Background.Count == 2 &&
+      four.Today.Background.Single(s => s.App == "cloudmusic.exe" && s.Audio).Duration == 14400000 &&
+      four.Today.Background.Single(s => s.App == "mumu" && !s.Audio).Duration == 10800000,
+      "四小时内专注三小时，音乐四小时与挂机三小时独立计入，重复来源只计一次");
+
+var switcher = new FocusClock();
+switcher.Observe(noon, 0, new("mumu", 179500, [], ["mumu"]));
+switcher.Observe(noon.AddSeconds(1), 1000, new("mumu", 180500, ["mumu"], ["mumu"]));
+switcher.Observe(noon.AddSeconds(2), 2000, new(null, 181500, ["mumu"], ["mumu"]));
+switcher.Observe(noon.AddSeconds(3), 3000, default);
+Check(switcher.Today.Focus == 1500 && switcher.Today.Background.Count == 2 &&
+      switcher.Today.Background[0] is { Audio: false, Duration: 500 } &&
+      switcher.Today.Background[1] is { Audio: true, Duration: 1000 },
+      "前台挂机越过闲置阈值转入副账本，发声豁免回前台，锁屏后只计音频");
+
 if (args.Length > 0) await Smoke.Run(Path.GetFullPath(args[0]), args.Contains("--ui"));
