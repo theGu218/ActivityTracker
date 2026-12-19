@@ -53,6 +53,18 @@ class SoundTests(unittest.TestCase):
 
 @unittest.skipUnless(os.name == "nt", "仅限 Windows")
 class WindowsTests(unittest.TestCase):
+    @patch("tracker.windows.locked", return_value=True)
+    @patch("tracker.windows.psutil.process_iter")
+    def test_mumu_services_cannot_trigger_standby_without_player(self, processes, _locked):
+        from tracker.windows import sample
+        helpers = ["MuMuNxService.exe", "MuMuRemoteService.exe", "MuMuUpdater.exe"]
+        config = {"allowlist": ["mumu"], "aliases": {s.lower(): "mumu" for s in helpers}}
+        processes.return_value = [Mock(info={"name": name}) for name in helpers]
+        self.assertEqual(sample(config, set()).running, set())
+        processes.return_value.extend(Mock(info={"name": exe}) for exe in
+                                      ("MuMuNxMain.exe", "MuMuNxMain.exe", "MuMuPlayer.exe"))
+        self.assertEqual(sample(config, set()).running, {"mumu"})
+
     def test_audio_inventory_avoids_device_property_store(self):
         from pycaw.utils import AudioUtilities
         with (patch.object(AudioUtilities, "GetAllDevices", side_effect=AssertionError("枚举了设备全部属性")),
