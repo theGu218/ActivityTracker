@@ -85,7 +85,8 @@ def smoke(command):
                 proc.wait(timeout=5)
             log = home/"activity.log"
             if log.exists() and log.stat().st_size:
-                print(log.read_text(encoding="utf-8")[-1500:])
+                # 原始回溯可能含机器路径、进程名等个人信息。
+                print("本轮运行产生了本机诊断日志，已省略具体内容。")
 
 
 if __name__ == "__main__":
