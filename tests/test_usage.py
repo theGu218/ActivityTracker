@@ -76,3 +76,12 @@ class UsageTests(unittest.TestCase):
         self.assertEqual(self.report()["focus"],2000)
         r = self.db.report("2026-12-19","2026-12-20")
         self.assertEqual((r["uses"], len(r["timeline"]), r["focus"]), (1,2,5000))
+
+    def test_gap_between_samples_does_not_join_segments(self):
+        self.ledger.record(self.start, 2000, Sample("code.exe"), 180000)
+        self.db.flush()
+        resumed = self.start + timedelta(minutes=15)
+        self.ledger.record(resumed, 2000, Sample("code.exe"), 180000)
+        r = self.report()
+        self.assertEqual((r["uses"], len(r["timeline"]), r["awake"]), (2, 2, 4000))
+        self.assertEqual(r["timeline"][0]["start"], int(resumed.timestamp()*1000))

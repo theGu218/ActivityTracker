@@ -15,12 +15,19 @@ class Sample:
 class Ledger:
     def __init__(self, store):
         self.store = store
-        self.last = ""
+        self.reset()
 
     def reset(self):
         self.last = ""
+        self.previous_end = None
 
     def record(self, start: datetime, ms: int, sample: Sample, afk_ms: int, *, end_idle_ms=None):
+        if ms <= 0:
+            return
+        # 两轮之间也可能经历休眠或时钟跳变，不能沿用旧段的起点。
+        if self.previous_end and abs(start - self.previous_end) >= timedelta(seconds=2):
+            self.reset()
+        self.previous_end = start + timedelta(milliseconds=ms)
         # 只在可能触及闲置阈值的区间核对最新输入时刻，不保存输入事件。
         if (sample.idle_ms + ms >= afk_ms and end_idle_ms is not None
                 and 0 < end_idle_ms <= ms and not sample.locked):
