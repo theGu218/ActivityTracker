@@ -78,4 +78,25 @@ Check(switcher.Today.Focus == 1500 && switcher.Today.Background.Count == 2 &&
       switcher.Today.Background[1] is { Audio: true, Duration: 1000 },
       "前台挂机越过闲置阈值转入副账本，发声豁免回前台，锁屏后只计音频");
 
+var music = new Sample("code.exe", 0, ["cloudmusic.exe"], ["mumu"]);
+using (var store = new History(path))
+{
+    var timeline = new FocusClock(store.Read);
+    timeline.Recorded += store.Add;
+    timeline.Accompanied += store.AddBackground;
+    timeline.Observe(midnight.AddSeconds(-2), 0, music);
+    timeline.Observe(midnight.AddSeconds(-1), 1000, music);
+    store.Flush();
+    timeline.Observe(midnight.AddSeconds(1), 3000, music);
+    Check(store.Read(DateOnly.FromDateTime(noon)).Background.Count == 2, "未落盘时连续伴随仍是同一时段");
+}
+using (var store = new History(path))
+{
+    var before = store.Read(DateOnly.FromDateTime(noon));
+    var after = store.Read(DateOnly.FromDateTime(midnight));
+    Check(before.Focus == 5000 && before.Background.Count == 2 && after.Background.Count == 2 &&
+          before.Background.All(x => x.Duration == 2000) && after.Background.All(x => x.Duration == 1000),
+          "后台时间段跨日拆分，分批落盘并重开后不重复、不丢原专注");
+}
+
 if (args.Length > 0) await Smoke.Run(Path.GetFullPath(args[0]), args.Contains("--ui"));

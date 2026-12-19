@@ -23,6 +23,7 @@ internal sealed class Tray : ApplicationContext
         this.history = history;
         clock = new(history.Read);
         clock.Recorded += history.Add;
+        clock.Accompanied += history.AddBackground;
         icon.Icon = TrayArt.Make();
         icon.ContextMenuStrip = menu;
         icon.DoubleClick += (_, _) => OpenPanel();

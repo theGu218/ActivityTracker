@@ -33,6 +33,10 @@ public sealed class History : IDisposable
                 start_ms INTEGER NOT NULL, duration INTEGER NOT NULL);
             CREATE INDEX IF NOT EXISTS by_day ON segments(day,id);
             CREATE TABLE IF NOT EXISTS settings(key TEXT PRIMARY KEY, value TEXT NOT NULL);
+            CREATE TABLE IF NOT EXISTS background_segments(
+                day TEXT NOT NULL, app TEXT NOT NULL, start_ms INTEGER NOT NULL,
+                audio INTEGER NOT NULL CHECK(audio IN (0,1)), duration INTEGER NOT NULL CHECK(duration > 0),
+                PRIMARY KEY(day,app,start_ms,audio)) WITHOUT ROWID;
             PRAGMA user_version=1;
             """);
     }
@@ -58,6 +62,12 @@ public sealed class History : IDisposable
         if (span != null) day.Append(span);
     }
 
+    public void AddBackground(DateOnly date, BackgroundSpan span)
+    {
+        if (!pending.TryGetValue(date, out var day)) pending[date] = day = new(date);
+        day.AddBackground(span);
+    }
+
     public Day Read(DateOnly date)
     {
         var day = new Day(date);
@@ -66,13 +76,20 @@ public sealed class History : IDisposable
         using var spans = Command("""
             SELECT app,start_ms,duration FROM segments WHERE day=@p0 ORDER BY id
             """, date);
-        using var reader = spans.ExecuteReader();
-        while (reader.Read())
-            day.Append(new(reader.GetString(0), reader.GetInt64(1), reader.GetInt64(2), true));
+        using (var reader = spans.ExecuteReader())
+            while (reader.Read())
+                day.Append(new(reader.GetString(0), reader.GetInt64(1), reader.GetInt64(2), true));
+        using var background = Command("""
+            SELECT app,start_ms,duration,audio FROM background_segments WHERE day=@p0 ORDER BY start_ms,app
+            """, date);
+        using (var reader = background.ExecuteReader())
+            while (reader.Read())
+                day.AddBackground(new(reader.GetString(0), reader.GetInt64(1), reader.GetInt64(2), reader.GetBoolean(3)));
         if (pending.TryGetValue(date, out var buffer))
         {
             day.Awake += buffer.Awake;
             foreach (var span in buffer.Spans) day.Append(span);
+            foreach (var span in buffer.Background) day.AddBackground(span);
         }
         return day;
     }
@@ -87,6 +104,17 @@ public sealed class History : IDisposable
                 INSERT INTO daily VALUES(@p0,@p1)
                 ON CONFLICT(day) DO UPDATE SET awake=awake+excluded.awake
                 """, date, day.Awake);
+            foreach (var span in day.Background)
+            {
+                Execute("""
+                    INSERT INTO usage VALUES(@p0,@p1,0,@p2,@p3,0)
+                    ON CONFLICT(day,app) DO UPDATE SET audio=audio+excluded.audio, standby=standby+excluded.standby
+                    """, date, span.App, span.Audio ? span.Duration : 0, span.Audio ? 0 : span.Duration);
+                Execute("""
+                    INSERT INTO background_segments(day,app,start_ms,audio,duration) VALUES(@p0,@p1,@p2,@p3,@p4)
+                    ON CONFLICT(day,app,start_ms,audio) DO UPDATE SET duration=duration+excluded.duration
+                    """, date, span.App, span.Start, span.Audio, span.Duration);
+            }
             foreach (var span in day.Spans)
             {
                 Execute("""
