@@ -24,18 +24,25 @@ class Gate:
 
 
 def sessions():
+    from comtypes import CLSCTX_ALL
     from pycaw.utils import AudioUtilities
     from pycaw.api.audioclient import ISimpleAudioVolume
-    from pycaw.api.audiopolicy import IAudioSessionControl2
-    from pycaw.api.endpointvolume import IAudioMeterInformation
+    from pycaw.api.audiopolicy import IAudioSessionControl2, IAudioSessionManager2
+    from pycaw.api.endpointvolume import IAudioMeterInformation, IAudioEndpointVolume
 
-    devices = AudioUtilities.GetAllDevices(0, 1)  # eRender, DEVICE_STATE_ACTIVE
+    def activate(device, interface):
+        return device.Activate(interface._iid_, CLSCTX_ALL, None).QueryInterface(interface)
+
+    # 只查询活动输出端点的会话和音量，无需读取名称、驱动等全部设备属性。
+    devices = AudioUtilities.GetDeviceEnumerator().EnumAudioEndpoints(0, 1)
     outputs = []
     failed = False
-    for device in devices:
+    for index in range(devices.GetCount()):
         try:
-            group = device.AudioSessionManager.GetSessionEnumerator()
-            volume = device.EndpointVolume
+            device = devices.Item(index)
+            manager = activate(device, IAudioSessionManager2)
+            group = manager.GetSessionEnumerator()
+            volume = activate(device, IAudioEndpointVolume)
             meters = []
             outputs.append((volume, meters))
             for i in range(group.GetCount()):

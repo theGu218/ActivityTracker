@@ -1,10 +1,10 @@
 import unittest
-from unittest.mock import Mock
+from unittest.mock import Mock, patch
 import os
 from pathlib import Path
 from tempfile import TemporaryDirectory
 
-from tracker.audio import Gate, levels
+from tracker.audio import Gate, levels, sessions
 
 
 class SoundTests(unittest.TestCase):
@@ -53,6 +53,15 @@ class SoundTests(unittest.TestCase):
 
 @unittest.skipUnless(os.name == "nt", "仅限 Windows")
 class WindowsTests(unittest.TestCase):
+    def test_audio_inventory_avoids_device_property_store(self):
+        from pycaw.utils import AudioUtilities
+        with (patch.object(AudioUtilities, "GetAllDevices", side_effect=AssertionError("枚举了设备全部属性")),
+              patch.object(AudioUtilities, "GetDeviceEnumerator") as enumerator):
+            devices = enumerator.return_value.EnumAudioEndpoints.return_value
+            devices.GetCount.return_value = 0
+            self.assertEqual(sessions(), ([], "无可用输出"))
+            enumerator.return_value.EnumAudioEndpoints.assert_called_once_with(0, 1)
+
     def test_mutex_and_shortcut(self):
         from tracker.windows import instance, startup
         from win32com.shell import shell
