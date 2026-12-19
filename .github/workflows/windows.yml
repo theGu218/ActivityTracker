@@ -60,6 +60,8 @@ jobs:
           architecture: x64
       - run: python -m pip install -r requirements-dev.txt
       - name: 构建并试跑目录版
+        env:
+          TRACKER_SMOKE_SECONDS: '42'
         run: |
           python -m PyInstaller --log-level WARN packaging/ActivityTracker.spec
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }

@@ -20,7 +20,7 @@ from tracker.audio import Audio
 from tracker.http import Server
 from tracker.ledger import Ledger, Sample
 from tracker.store import Store
-from tracker.windows import instance, sample, user_sid
+from tracker.windows import idle_ms, instance, sample, user_sid
 
 HOME = Path(os.environ["LOCALAPPDATA"]) / "ActivityTracker"
 
@@ -64,6 +64,7 @@ def collect(server):
     failures = 0
     while not stop.is_set():
         config = server.config
+        server.audio.aliases = config["aliases"]
         interval = config["interval"]
         start, before = datetime.now(), time.monotonic()
         try:
@@ -76,7 +77,7 @@ def collect(server):
         elapsed = round((now - before) * 1000)
         wall = (datetime.now() - start).total_seconds()
         if elapsed <= (interval + 2)*1000 and abs(wall-elapsed/1000) < 2:
-            ledger.record(start, elapsed, observed, config["afk"]*1000)
+            ledger.record(start, elapsed, observed, config["afk"]*1000, end_idle_ms=idle_ms())
         else:
             ledger.reset()
         if now >= flush_at:
@@ -111,8 +112,12 @@ def run(port, service):
             if not service:
                 Thread(target=open_dashboard, args=(port,), daemon=True).start()
             collect(server)
+            # 采集线程已结算末段。必须先提交，再通知等待退出确认的页面。
+            db.flush()
+            server.saved = True
         finally:
             stop.set()
+            server.save_finished.set()
             server.shutdown()
             server.server_close()
             sound.join(timeout=2)
@@ -139,6 +144,7 @@ def main():
         logging.exception("启动或采集失败")
         if not args.service:
             notify(f"无法启动或继续采集。请检查端口及数据目录。\n{exc}\n{HOME}")
+        raise SystemExit(1) from exc
 
 
 if __name__ == "__main__":
