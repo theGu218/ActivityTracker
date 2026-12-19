@@ -111,8 +111,19 @@ internal sealed class Tray : ApplicationContext
         }
     }
 
-    private Snapshot Handle(ActionId action)
+    private Snapshot Handle(ActionId action, string[]? names = null)
     {
+        string? error = null;
+        if (action == ActionId.SetAllowlist && names != null && !quitting)
+        {
+            try
+            {
+                history.SaveAllowlist(names);
+                allowed = names;
+                SampleNow();
+            }
+            catch (SqliteException) { error = "保存失败，请检查磁盘空间并重试。"; }
+        }
         if (action == ActionId.Show) OpenPanel();
         if (action is ActionId.Pause or ActionId.Exit && !quitting)
         {
@@ -130,7 +141,11 @@ internal sealed class Tray : ApplicationContext
         toggle.Text = paused ? "继续记录" : "暂停记录";
         var day = clock.Today;
         int window = panel is { HasExited: false } ? panel.Id : 0;
-        return new(Environment.ProcessId, window, paused, saveFailed, day.Awake, day.Focus, day.Spans.ToArray());
+        return new(Environment.ProcessId, window, paused, saveFailed, day.Awake, day.Focus, day.Spans.ToArray())
+        {
+            Background = day.Background.ToArray(), Allowed = allowed,
+            AudioStatus = audio.Read().State, SettingsError = error
+        };
     }
 
     protected override void Dispose(bool disposing)
