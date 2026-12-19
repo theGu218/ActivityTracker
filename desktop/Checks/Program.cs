@@ -99,4 +99,26 @@ using (var store = new History(path))
           "后台时间段跨日拆分，分批落盘并重开后不重复、不丢原专注");
 }
 
+var gate = new AudioGate();
+for (int ms = 0; ms < 5000; ms += 250)
+    CheckSilent(gate.Update(ms, ["music"], ["music"]));
+Check(gate.Update(5000, ["music"], ["music"]).SequenceEqual(["music"]) &&
+      gate.Update(6250, [], ["music"]).Length == 1 &&
+      gate.Update(6500, [], []).Length == 0 &&
+      gate.Update(6750, ["music"], ["music"]).Length == 0,
+      "持续五秒后确认播放，短暂无声保留，静音立即清空");
+static void CheckSilent(string[] apps)
+{
+    if (apps.Length != 0) throw new Exception("短促提示音被计入");
+}
+
+using (var audio = new AudioMonitor())
+{
+    for (int i = 0; i < 50 && audio.Read().State == "初始化中"; i++) await Task.Delay(100);
+    var state = audio.Read();
+    Check(state.State is "正常" or "无输出设备" or "部分不可用" or "重试中" &&
+          state.Apps.All(app => !app.Contains('\\')), "音频线程可读或明确降级，返回应用组");
+    Console.WriteLine("音频检测状态  " + state.State);
+}
+
 if (args.Length > 0) await Smoke.Run(Path.GetFullPath(args[0]), args.Contains("--ui"));

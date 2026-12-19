@@ -7,6 +7,7 @@ internal sealed class Tray : ApplicationContext
 {
     private readonly History history;
     private readonly FocusClock clock;
+    private readonly AudioMonitor audio = new();
     private readonly NotifyIcon icon = new();
     private readonly ContextMenuStrip menu = new();
     private readonly ToolStripMenuItem toggle = new();
@@ -79,7 +80,8 @@ internal sealed class Tray : ApplicationContext
         {
             try
             {
-                clock.Observe(DateTime.Now, tick, paused ? default : Foreground.Read());
+                var sample = paused ? default : Foreground.Read() with { Audio = audio.Read().Apps };
+                clock.Observe(DateTime.Now, tick, sample);
                 if (paused) clock.Reset();
             }
             catch (SqliteException) { clock.Reset(); saveFailed = true; }
@@ -133,6 +135,7 @@ internal sealed class Tray : ApplicationContext
             Application.Idle -= Start;
             stop.Cancel();
             pulse.Dispose();
+            audio.Dispose();
             panel?.Dispose();
             icon.Icon?.Dispose();
             icon.Dispose();

@@ -43,6 +43,11 @@ public static class Foreground
         CloseDesktop(desktop);
         var window = GetForegroundWindow();
         if (window == 0 || GetWindowThreadProcessId(window, out uint pid) == 0) return null;
+        return ProcessGroup(pid);
+    }
+
+    internal static string? ProcessGroup(uint pid)
+    {
         using var handle = OpenProcess(0x1000, false, pid); // PROCESS_QUERY_LIMITED_INFORMATION
         if (handle.IsInvalid) return null;
         char[] path = new char[1024];
