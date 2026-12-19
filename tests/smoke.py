@@ -1,0 +1,74 @@
+"""在隔离的数据目录试跑真实后台，不改动用户的开机启动项。"""
+import json
+import os
+from pathlib import Path
+import socket
+import subprocess
+import sys
+import tempfile
+import time
+import sqlite3
+from http.client import HTTPConnection
+
+import psutil
+
+
+def smoke(command):
+    with tempfile.TemporaryDirectory() as temp:
+        home = Path(temp)/"ActivityTracker"
+        home.mkdir()
+        with socket.socket() as sock:
+            sock.bind(("127.0.0.1", 0))
+            port = sock.getsockname()[1]
+        (home/"bootstrap.ini").write_text(f"[http]\nport={port}\n")
+        env = dict(os.environ, LOCALAPPDATA=temp)
+        args = [*command, "--service"]
+        proc = subprocess.Popen(args, env=env)
+
+        def call(route, method="GET"):
+            token = (home/"session.key").read_text()
+            conn = HTTPConnection("127.0.0.1", port, timeout=5)
+            conn.request(method, "/api/v1/"+route, "{}",
+                         {"X-Tracker-Token": token, "Content-Type":"application/json"})
+            response = conn.getresponse()
+            assert response.status == 200, response.status
+            return json.loads(response.read())
+
+        try:
+            for _ in range(100):
+                if (home/"session.key").is_file():
+                    break
+                if proc.poll() is not None:
+                    raise RuntimeError("启动失败或已有实例运行")
+                time.sleep(.1)
+            subprocess.run(args, env=env, check=True, timeout=8)
+            time.sleep(5)
+            info = call("stats")
+            parent = psutil.Process(proc.pid)
+            mem = [p.memory_info() for p in [parent, *parent.children(recursive=True)]]
+            print("audio:", info["audio_state"], "awake_ms:", info["awake"],
+                  "working_set_MiB:", round(sum(m.rss for m in mem) / 2**20,1),
+                  "private_MiB:", round(sum(m.private for m in mem) / 2**20,1))
+            assert info["awake"] > 0
+            assert info["focus"] + info["idle"] == info["awake"]
+            assert info["audio_state"] in ("正常","部分可用","无可用输出")
+            call("shutdown","POST")
+            assert proc.wait(timeout=8) == 0
+            db = sqlite3.connect(home/"activity.db")
+            try:
+                assert db.execute("PRAGMA integrity_check").fetchone()[0] == "ok"
+                assert db.execute("PRAGMA journal_mode").fetchone()[0] == "wal"
+                assert db.execute("SELECT SUM(awake) FROM daily").fetchone()[0] >= info["awake"]
+            finally:
+                db.close()
+        finally:
+            if proc.poll() is None:
+                proc.terminate()
+                proc.wait(timeout=5)
+            log = home/"activity.log"
+            if log.exists() and log.stat().st_size:
+                print(log.read_text(encoding="utf-8")[-1500:])
+
+
+if __name__ == "__main__":
+    smoke(sys.argv[1:] or [sys.executable, "main.py"])
