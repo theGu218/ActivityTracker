@@ -22,6 +22,8 @@ jobs:
         with:
           dotnet-version: '10.0.x'
       - name: 检查隐私并构建独立桌面目录
+        env:
+          PYTHONIOENCODING: utf-8
         run: |
           python -m tools.check_privacy
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
