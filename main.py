@@ -1,232 +1,145 @@
-import sys
-import os
-import subprocess
-import threading
-import time
-
-
-# ========== 核心修改：一启动就在后台悄悄运行 tracker ==========
-def start_tracker_daemon():
-    python_exe = sys.executable
-    tracker_path = os.path.join(os.path.dirname(os.path.abspath(__file__)), "src", "tracker.py")
-
-    if os.path.exists(tracker_path):
-        base_dir = os.path.dirname(python_exe)
-        pythonw = os.path.join(base_dir, "pythonw.exe")
-        if not os.path.exists(pythonw):
-            pythonw = python_exe
-
-        subprocess.Popen([pythonw, tracker_path], shell=False, creationflags=subprocess.CREATE_NO_WINDOW)
-        print("🟢 后台追踪器已唤醒 (静默运行)")
-
-
-threading.Thread(target=start_tracker_daemon, daemon=True).start()
-# ============================================================
-
-import tkinter as tk
-from tkinter import ttk, scrolledtext
+"""ActivityTracker 的唯一入口。"""
+import argparse
+import configparser
+import ctypes
+import hashlib
 import json
-import datetime
-import matplotlib.pyplot as plt
-from matplotlib.backends.backend_tkagg import FigureCanvasTkAgg
+import logging
+import os
+import secrets
+import signal
+import sqlite3
+import time
+from datetime import datetime
+from http.client import HTTPConnection
+from logging.handlers import RotatingFileHandler
+from pathlib import Path
+from threading import Event, Thread
 
-plt.rcParams['font.sans-serif'] = ['SimHei']
-plt.rcParams['axes.unicode_minus'] = False
+from tracker.audio import Audio
+from tracker.http import Server
+from tracker.ledger import Ledger, Sample
+from tracker.store import Store
+from tracker.windows import instance, sample, user_sid
 
-DATA_FILE = os.path.join("data", "usage_stats.json")
-STARTUP_DIR = os.path.join(os.environ['USERPROFILE'], "AppData", "Roaming", "Microsoft", "Windows", "Start Menu",
-                           "Programs", "Startup")
+HOME = Path(os.environ["LOCALAPPDATA"]) / "ActivityTracker"
 
 
-class ActivityTrackerApp:
-    def __init__(self, root):
-        self.root = root
-        self.root.title("电脑活动监控 - 控制中心")
-        self.root.geometry("1000x780")
+def port_number():
+    config = configparser.ConfigParser()
+    config.read(HOME/"bootstrap.ini", encoding="utf-8-sig")
+    value = config.getint("http", "port", fallback=18765)
+    if not 1024 <= value <= 65535:
+        raise ValueError("端口必须在 1024～65535 之间")
+    return value
 
-        style = ttk.Style()
-        style.theme_use('clam')
 
-        self.notebook = ttk.Notebook(root)
-        self.notebook.pack(fill='both', expand=True, padx=10, pady=10)
+def notify(message):
+    ctypes.windll.user32.MessageBoxW(None, message, "ActivityTracker", 0x10)
 
-        self.data_tab = tk.Frame(self.notebook)
-        self.notebook.add(self.data_tab, text=" 📊 使用记录 ")
-        self.settings_tab = tk.Frame(self.notebook)
-        self.notebook.add(self.settings_tab, text=" ⚙️ 设置与更新日志 ")
 
-        self.setup_data_tab()
-        self.setup_settings_tab()
-
-    def setup_data_tab(self):
-        top_frame = tk.Frame(self.data_tab)
-        top_frame.pack(pady=10)
-        self.mode_var = tk.StringVar(value="今天")
-        tk.Label(top_frame, text="📅 选择时间段：", font=("微软雅黑", 12)).pack(side=tk.LEFT, padx=10)
-        for mode in ["今天", "本周", "累计至今"]:
-            tk.Radiobutton(top_frame, text=mode, variable=self.mode_var, value=mode, command=self.refresh_data).pack(
-                side=tk.LEFT, padx=5)
-        self.content_frame = tk.Frame(self.data_tab)
-        self.content_frame.pack(fill=tk.BOTH, expand=True, padx=20, pady=10)
-        self.refresh_data()
-
-    def get_data(self, raw_data, dates):
-        apps = {}
-        for day in dates:
-            if day in raw_data:
-                for app, info in raw_data[day].items():
-                    if app not in apps:
-                        apps[app] = {'category': info.get('category', '其他'), 'fg': 0, 'bg': 0, 'hidden': 0}
-                    apps[app]['fg'] += info.get('fg', 0)
-                    apps[app]['bg'] += info.get('bg', 0)
-                    apps[app]['hidden'] += info.get('hidden', 0)
-        return apps
-
-    def refresh_data(self):
-        for widget in self.content_frame.winfo_children():
-            widget.destroy()
-
-        if not os.path.exists(DATA_FILE):
-            tk.Label(self.content_frame, text="⏳ 正在等待数据生成... (后台追踪器已启动)", font=("微软雅黑", 14)).pack(
-                pady=50)
-            self.root.after(1000, self.refresh_data)
-            return
-
+def open_dashboard(port):
+    # 先验证实例身份，避免把访问令牌交给占用端口的其他程序。
+    for _ in range(30):
+        conn = HTTPConnection("127.0.0.1", port, timeout=.4)
         try:
-            with open(DATA_FILE, "r", encoding="utf-8") as f:
-                raw_data = json.load(f)
-        except:
-            tk.Label(self.content_frame, text="数据文件损坏，正在重新生成...", font=("微软雅黑", 14)).pack(pady=50)
-            self.root.after(1000, self.refresh_data)
-            return
-
-        today = datetime.date.today().strftime("%Y-%m-%d")
-        week_dates = [
-            (datetime.date.today() - datetime.timedelta(days=datetime.date.today().weekday() - i)).strftime("%Y-%m-%d")
-            for i in range(7)]
-
-        mode = self.mode_var.get()
-        target_dates = [today] if mode == "今天" else (week_dates if mode == "本周" else sorted(raw_data.keys()))
-        apps_data = self.get_data(raw_data, target_dates)
-
-        if not apps_data:
-            tk.Label(self.content_frame, text="📅 该时间段暂无数据，请稍等几分钟...", font=("微软雅黑", 14)).pack(pady=50)
-            return
-
-        rows = []
-        category_totals = {}
-        for app, info in apps_data.items():
-            fg_h = round(info['fg'] / 3600, 2)
-            bg_h = round(info['bg'] / 3600, 2)
-            hidden_h = round(info['hidden'] / 3600, 2)
-            total_h = round(fg_h + bg_h + hidden_h, 2)
-            category = info['category']
-            rows.append([app, category, fg_h, bg_h, hidden_h, total_h])
-            category_totals[category] = category_totals.get(category, 0) + total_h
-
-        rows.sort(key=lambda x: x[5], reverse=True)
-        columns = ("应用", "分类", "🟢前台", "🟡最小化", "🔴托盘", "📈 总用时")
-        tree = ttk.Treeview(self.content_frame, columns=columns, show='headings', height=12)
-        for c in columns:
-            tree.heading(c, text=c)
-            tree.column(c, width=140, anchor='center')
-        for row in rows[:25]:
-            tree.insert("", tk.END, values=row)
-        tree.pack(fill=tk.X, expand=False, pady=(0, 15))
-
-        chart_frame = tk.Frame(self.content_frame)
-        chart_frame.pack(fill=tk.BOTH, expand=True)
-        try:
-            cat_names = list(category_totals.keys())
-            cat_values = list(category_totals.values())
-            fig, ax = plt.subplots(figsize=(8, 3))
-            ax.barh(cat_names, cat_values, color=['#FF6B6B', '#4ECDC4', '#FFE66D', '#A8E6CF'])
-            ax.set_title(f"各类别总时长分布 ({mode})")
-            canvas = FigureCanvasTkAgg(fig, master=chart_frame)
-            canvas.draw()
-            canvas.get_tk_widget().pack(fill=tk.BOTH, expand=True)
-            plt.close(fig)
-        except Exception:
+            token = (HOME/"session.key").read_text(encoding="ascii")
+            conn.request("GET", "/api/v1/health")
+            digest = json.loads(conn.getresponse().read(512))["id"]
+            if token and digest == hashlib.sha256(token.encode()).hexdigest():
+                os.startfile(f"http://127.0.0.1:{port}/#{token}")
+                return
+        except (OSError, ValueError, KeyError, TypeError):
             pass
+        finally:
+            conn.close()
+        time.sleep(.15)
+    notify(f"无法连接到本地看板，请检查端口 {port} 和运行日志。")
 
-    # ================== 重新添加开机自启功能 ==================
-    def check_autostart(self):
-        lnk_path = os.path.join(STARTUP_DIR, "ActivityTracker.lnk")
-        return os.path.exists(lnk_path)
 
-    def toggle_autostart(self):
-        is_enable = self.autostart_var.get()
-        app_path = sys.executable if getattr(sys, 'frozen', False) else __file__
-        lnk_path = os.path.join(STARTUP_DIR, "ActivityTracker.lnk")
-
-        if is_enable:
+def collect(server):
+    stop = server.stop
+    ledger = Ledger(server.db)
+    flush_at = time.monotonic() + 30
+    failures = 0
+    while not stop.is_set():
+        config = server.config
+        interval = config["interval"]
+        start, before = datetime.now(), time.monotonic()
+        try:
+            observed = sample(config, server.audio.read()[0])
+        except Exception:
+            logging.exception("本轮采集失败")
+            observed = Sample()
+        stop.wait(max(0, before + interval - time.monotonic()))
+        now = time.monotonic()
+        elapsed = round((now - before) * 1000)
+        wall = (datetime.now() - start).total_seconds()
+        if elapsed <= (interval + 2)*1000 and abs(wall-elapsed/1000) < 2:
+            ledger.record(start, elapsed, observed, config["afk"]*1000)
+        else:
+            ledger.reset()
+        if now >= flush_at:
             try:
-                import win32com.client
-                shell = win32com.client.Dispatch("WScript.Shell")
-                shortcut = shell.CreateShortCut(lnk_path)
-                shortcut.TargetPath = app_path
-                # 关键：自启动时携带隐藏参数，防止开机弹窗界面！
-                shortcut.Arguments = "--service"
-                shortcut.WorkingDirectory = os.path.dirname(app_path)
-                shortcut.Save()
-            except Exception:
-                self.autostart_var.set(False)
-        else:
-            if os.path.exists(lnk_path):
-                os.remove(lnk_path)
+                server.db.flush()
+                server.error = ""
+                failures = 0
+            except sqlite3.Error:
+                logging.exception("落盘失败")
+                failures += 1
+                server.error = "数据保存失败，正在重试，请检查磁盘空间和日志。"
+                if failures >= 10:
+                    raise
+            flush_at = now + 30
 
-    def setup_settings_tab(self):
-        frame = tk.Frame(self.settings_tab, padx=20, pady=20)
-        frame.pack(fill=tk.BOTH, expand=True)
 
-        # 1. 开机自启
-        self.autostart_var = tk.BooleanVar(value=self.check_autostart())
-        tk.Label(frame, text="⚡ 开机自动启动 (静默记录)", font=("微软雅黑", 14)).pack(anchor='w', pady=10)
-        chk = tk.Checkbutton(frame, text="启用开机自启", variable=self.autostart_var, command=self.toggle_autostart)
-        chk.pack(anchor='w')
+def run(port, service):
+    stop = Event()
+    for sig in (signal.SIGINT, signal.SIGTERM):
+        signal.signal(sig, lambda *_: stop.set())
+    audio = Audio()
+    token = secrets.token_urlsafe(32)
+    db = Store(HOME/"activity.db")
+    try:
+        server = Server(port, db, audio, stop, token)
+        (HOME/"session.key").write_text(token, encoding="ascii")
+        sound = Thread(target=audio.run, args=(stop,), daemon=True)
+        sound.start()
+        listener = Thread(target=server.serve_forever, daemon=True)
+        listener.start()
+        try:
+            if not service:
+                Thread(target=open_dashboard, args=(port,), daemon=True).start()
+            collect(server)
+        finally:
+            stop.set()
+            server.shutdown()
+            server.server_close()
+            sound.join(timeout=2)
+    finally:
+        db.close()
 
-        # 2. 日志板块
-        tk.Label(frame, text="📜 版本更新日志", font=("微软雅黑", 14)).pack(anchor='w', pady=(20, 5))
 
-        # ✅ 这里必须先创建 log_txt 组件，放到页面上，再往里面写内容！
-        log_txt = scrolledtext.ScrolledText(frame, height=20, font=("微软雅黑", 10))
-        log_txt.pack(fill=tk.BOTH, expand=True)
-
-        # ================= 调试修改区 =================
-        # 判断当前是 源码运行 还是 exe 打包运行
-        if getattr(sys, 'frozen', False):
-            base_dir = os.path.dirname(sys.executable)  # 如果是 exe，找 exe 所在目录
-        else:
-            base_dir = os.path.dirname(os.path.abspath(__file__))  # 如果是 py，找 py 所在目录
-
-        changelog_file = os.path.join(base_dir, "changelog.md")
-
-        # 现在 log_txt 已经存在了，可以放心插入了
-        log_txt.insert(tk.END, f"📁 程序正在查找的路径：\n{changelog_file}\n\n")
-
-        if os.path.exists(changelog_file):
-            log_txt.insert(tk.END, "✅ 找到文件！正在加载内容...\n\n")
-            try:
-                with open(changelog_file, "r", encoding="utf-8") as f:
-                    log_txt.insert(tk.END, f.read())
-                log_txt.insert(tk.END, "\n\n=== 读取完毕 ===")
-            except Exception as e:
-                log_txt.insert(tk.END, f"❌ 读取文件时发生错误：\n{e}")
-        else:
-            log_txt.insert(tk.END, "❌ 找不到日志文件！\n")
-            log_txt.insert(tk.END, f"👉 请确保 `changelog.md` 和 `ActivityTracker.exe` 放在同一个文件夹里。")
-        # =======================================================
-
-        log_txt.config(state='disabled')
+def main():
+    parser = argparse.ArgumentParser()
+    parser.add_argument("--service", action="store_true", help="后台静默运行")
+    args = parser.parse_args()
+    HOME.mkdir(parents=True, exist_ok=True)
+    try:
+        port = port_number()
+        with instance("ActivityTracker." + user_sid()) as first:
+            if first:
+                logging.basicConfig(handlers=[RotatingFileHandler(
+                    HOME/"activity.log", maxBytes=262144, backupCount=2, encoding="utf-8")],
+                    format="%(asctime)s %(levelname)s %(message)s")
+                run(port, args.service)
+            elif not args.service:
+                open_dashboard(port)
+    except Exception as exc:
+        logging.exception("启动或采集失败")
+        if not args.service:
+            notify(f"无法启动或继续采集。请检查端口及数据目录。\n{exc}\n{HOME}")
 
 
 if __name__ == "__main__":
-    root = tk.Tk()
-    try:
-        from ctypes import windll
-
-        windll.shcore.SetProcessDpiAwareness(1)
-    except:
-        pass
-    app = ActivityTrackerApp(root)
-    root.mainloop()
+    main()

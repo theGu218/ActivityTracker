@@ -1,0 +1,70 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>ActivityTracker · 专注统计</title>
+<link rel="icon" href="data:,">
+<link rel="stylesheet" href="/style.css"><script defer src="/app.js"></script>
+</head>
+<body>
+<header><div class="wrap top">
+  <div class="brand"><svg width="32" height="32" viewBox="0 0 32 32" aria-hidden="true"><rect width="32" height="32" rx="10" fill="#5049d8"/><path d="M8 21V15 M16 24V8 M24 18V12" fill="none" stroke="white" stroke-width="4" stroke-linecap="round"/></svg>ActivityTracker</div>
+  <nav><button data-tab="focus" aria-current="page">专注统计</button><button data-tab="background">后台伴随</button><button data-tab="apps">应用管理</button><button data-tab="settings">设置</button></nav>
+  <span id="status" role="status">连接中</span>
+</div></header>
+<main class="wrap">
+<div id="error" role="alert" hidden></div>
+<section id="dashboard">
+  <div class="line heading">
+    <div><h1 id="title">专注统计</h1><small id="dates"></small></div>
+    <div class="tools"><div class="switch" id="period">
+      <button data-period="today" aria-pressed="true">今天</button><button data-period="week">本周</button>
+      <button data-period="custom">自定义</button><button data-period="all">累计</button>
+    </div><button id="refresh" title="立即刷新" aria-label="立即刷新"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M20 11a8 8 0 1 0-2 6M20 5v6h-6"/></svg></button></div>
+  </div>
+  <div class="tools custom" id="custom" hidden><input type="date" id="start" aria-label="开始日期"> 至 <input type="date" id="end" aria-label="结束日期"><button class="primary" id="apply">查询</button></div>
+  <div class="panel summary" id="summary"></div>
+  <div class="cols">
+    <article class="panel rank"><div class="line"><h2>应用排行</h2><button id="sort">时长 ↓</button></div>
+      <div id="ranking"></div>
+    </article>
+    <article class="panel"><h2 id="chartTitle">分类占比</h2><div id="chart"></div></article>
+  </div>
+  <article class="panel" id="history"><div class="line"><h2>专注时间线</h2><small id="historyLabel"></small></div>
+    <div id="timeline"></div>
+  </article>
+  <p id="note"></p>
+</section>
+<section id="apps" hidden>
+  <div class="line heading"><h1>应用管理</h1><input id="search" type="search" placeholder="搜索名称或进程" aria-label="搜索应用"></div>
+  <article class="panel">
+    <h2>应用识别与挂机</h2>
+    <p>修改名称和分类会更新历史展示。勾选挂机后，只要应用在运行且未计入专注，就会累计后台时长。</p>
+    <div id="editList"></div>
+    <form id="add"><h3>添加进程</h3><div class="tools">
+    <input id="exe" required placeholder="进程名，如 player.exe" aria-label="新进程名">
+    <select id="group" aria-label="归入应用"></select><button class="primary">添加</button></div>
+    <p>归入同一应用后，新采样只计一份。请只添加能代表软件正在运行的进程。</p></form>
+    <div id="aliases"></div>
+  </article>
+</section>
+<section id="settings" hidden>
+  <div class="heading"><h1>设置</h1></div>
+  <form class="panel" id="options">
+    <h2>记录与显示</h2>
+    <label>登录 Windows 后静默启动<input type="checkbox" id="auto"></label>
+    <label>闲置多久后暂停专注（秒）<input type="number" id="afk" min="5" max="86400" required></label>
+    <label>采集间隔（1～5 秒）<input type="number" id="interval" min="1" max="5" required></label>
+    <label>看板刷新间隔（秒，0 表示关闭）<input type="number" id="rate" min="0" max="3600" required></label>
+    <div class="line"><small id="audioState"></small><button class="primary">保存设置</button></div>
+  </form>
+  <article class="panel"><h2>数据与隐私</h2>
+    <p>数据仅保存在本机的 %LOCALAPPDATA%\ActivityTracker。只统计应用和使用时间，不采集窗口标题、网页地址、按键内容或录音。</p>
+    <details><summary>版本更新日志</summary><pre id="changes"></pre></details>
+  </article>
+  <article class="panel line"><div><h2>退出后台</h2><p>关闭标签页会继续记录。退出后台将保存本次数据并停止采集。</p></div><button id="quit">保存并退出</button></article>
+</section>
+<footer><span id="version">ActivityTracker</span><span id="last"></span></footer>
+</main>
+<div id="toast" hidden role="status"></div>
+</body></html>
