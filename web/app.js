@@ -137,7 +137,15 @@ async function load(){
   if(stopped)return;
   const ticket=++seq;
   const querying=["focus","background"].includes(tab);
-  const dates=new URLSearchParams({range:period,start:$("start").value,end:$("end").value});
+  const dates=new URLSearchParams({range:querying?period:"today"});
+  if(querying&&period==="custom"){
+    if(!$("start").value||!$("end").value||$("start").value>$("end").value){
+      error("请填写完整日期，开始日期不能晚于结束日期。");
+      return;
+    }
+    dates.set("start",$("start").value);
+    dates.set("end",$("end").value);
+  }
   try{
     const [cfg,data]=await Promise.all([api("settings"),api("stats?"+dates)]);
     if(ticket!==seq)return;
@@ -148,7 +156,7 @@ async function load(){
     $("version").textContent="ActivityTracker "+data.version;
     error(data.error);
     if(querying){
-      $("dates").textContent=({today:day(new Date()),week:"本周一至今天",custom:$("start").value+" 至 "+$("end").value,all:"自首次记录起"})[period];
+      $("dates").textContent=({today:day(new Date()),week:"本周一至今天",custom:dates.get("start")+" 至 "+dates.get("end"),all:"自首次记录起"})[period];
       render(data);
     }else if(tab==="settings"){
       $("afk").value=cfg.afk;$("interval").value=cfg.interval;$("rate").value=cfg.refresh;
