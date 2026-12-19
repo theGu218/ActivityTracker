@@ -24,6 +24,29 @@ static class Smoke
             await Bridge.Send(ActionId.Resume);
             await Task.Delay(1300);
             Require((await Bridge.Send(ActionId.Read)).Awake > still.Awake, "恢复后继续统计");
+            if (ui)
+            {
+                using var open = Launch("");
+                Require(open.WaitForExit(8000) && open.ExitCode == 0, "重复双击唤起桌面看板");
+                var shown = await Bridge.Send(ActionId.Read);
+                Require(shown.Window > 0 && shown.Agent == agent.Id, "窗口独立运行");
+                using var panel = Process.GetProcessById(shown.Window);
+                _ = panel.SafeHandle; // 退出前保留句柄，之后才能读取退出码。
+                for (int i = 0; i < 100 && panel.MainWindowHandle == 0; i++)
+                {
+                    await Task.Delay(100);
+                    panel.Refresh();
+                }
+                var again = await Bridge.Send(ActionId.Show);
+                Require(again.Window == panel.Id && panel.MainWindowHandle != 0, "重复打开复用同一个窗口");
+                await Task.Delay(2200);
+                Require(panel.CloseMainWindow() && panel.WaitForExit(6000) && panel.ExitCode == 0,
+                        "关闭窗口后界面进程正常释放");
+                var closed = await Bridge.Send(ActionId.Read);
+                await Task.Delay(2300);
+                Require(closed.Window == 0 && (await Bridge.Send(ActionId.Read)).Awake > closed.Awake,
+                        "关闭看板后后台继续记录");
+            }
             agent.Refresh();
             Console.WriteLine($"后台工作集 {agent.WorkingSet64 / 1048576.0:F1} MiB，私有 {agent.PrivateMemorySize64 / 1048576.0:F1} MiB");
             Require(agent.WorkingSet64 < 80 * 1048576L, "后台工作集低于 80 MiB");

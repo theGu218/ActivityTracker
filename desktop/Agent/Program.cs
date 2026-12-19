@@ -27,7 +27,7 @@ internal static class Program
                 file = Path.Combine(folder, "activity.db");
             }
             using var store = new History(file);
-            using var tray = new Tray(store);
+            using var tray = new Tray(store, silent);
             Application.Run(tray);
             return 0;
         }

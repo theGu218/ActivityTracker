@@ -1,4 +1,5 @@
 using Microsoft.Data.Sqlite;
+using System.Diagnostics;
 
 namespace ActivityTracker;
 
@@ -13,14 +14,19 @@ internal sealed class Tray : ApplicationContext
     private readonly CancellationTokenSource stop = new();
     private long flushed = Environment.TickCount64;
     private bool paused, saveFailed, quitting, disposed;
+    private Process? panel;
+    private readonly bool silent;
 
-    public Tray(History history)
+    public Tray(History history, bool silent)
     {
+        this.silent = silent;
         this.history = history;
         clock = new(history.Read);
         clock.Recorded += history.Add;
-        icon.Icon = SystemIcons.Application;
+        icon.Icon = TrayArt.Make();
         icon.ContextMenuStrip = menu;
+        icon.DoubleClick += (_, _) => OpenPanel();
+        menu.Items.Add("查看今日专注", null, (_, _) => OpenPanel());
         menu.Items.Add(toggle);
         toggle.Click += (_, _) => Handle(paused ? ActionId.Resume : ActionId.Pause);
         menu.Items.Add("保存并退出", null, (_, _) => Handle(ActionId.Exit));
@@ -34,6 +40,7 @@ internal sealed class Tray : ApplicationContext
     private async void Start(object? sender, EventArgs args)
     {
         Application.Idle -= Start;
+        if (!silent) OpenPanel();
         try { await Bridge.Serve(Handle, stop.Token); }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
         {
@@ -41,12 +48,39 @@ internal sealed class Tray : ApplicationContext
         }
     }
 
+    private void OpenPanel()
+    {
+        if (quitting) return;
+        try
+        {
+            if (panel is { HasExited: false })
+            {
+                panel.Refresh();
+                TrayArt.Activate(panel.MainWindowHandle);
+                return;
+            }
+            panel?.Dispose();
+            panel = Process.Start(new ProcessStartInfo(
+                Path.Combine(AppContext.BaseDirectory, "ui", "ActivityTracker.Panel.exe"))
+                { UseShellExecute = false });
+        }
+        catch (Exception ex) when (ex is System.ComponentModel.Win32Exception or InvalidOperationException)
+        {
+            panel = null;
+            icon.ShowBalloonTip(4000, "无法打开看板", "请检查安装目录中的 ui 文件夹。", ToolTipIcon.Error);
+        }
+    }
+
     private void SampleNow()
     {
         long tick = Environment.TickCount64;
-        if (!paused)
+        if (!paused || clock.Today.Date != DateOnly.FromDateTime(DateTime.Now))
         {
-            try { clock.Observe(DateTime.Now, tick, Foreground.Read()); }
+            try
+            {
+                clock.Observe(DateTime.Now, tick, paused ? default : Foreground.Read());
+                if (paused) clock.Reset();
+            }
             catch (SqliteException) { clock.Reset(); saveFailed = true; }
         }
         if (tick - flushed >= 30_000) Save();
@@ -70,6 +104,7 @@ internal sealed class Tray : ApplicationContext
 
     private Snapshot Handle(ActionId action)
     {
+        if (action == ActionId.Show) OpenPanel();
         if (action is ActionId.Pause or ActionId.Exit && !quitting)
         {
             SampleNow();
@@ -85,7 +120,8 @@ internal sealed class Tray : ApplicationContext
         }
         toggle.Text = paused ? "继续记录" : "暂停记录";
         var day = clock.Today;
-        return new(Environment.ProcessId, 0, paused, saveFailed, day.Awake, day.Focus, day.Spans.ToArray());
+        int window = panel is { HasExited: false } ? panel.Id : 0;
+        return new(Environment.ProcessId, window, paused, saveFailed, day.Awake, day.Focus, day.Spans.ToArray());
     }
 
     protected override void Dispose(bool disposing)
@@ -96,6 +132,8 @@ internal sealed class Tray : ApplicationContext
             Application.Idle -= Start;
             stop.Cancel();
             pulse.Dispose();
+            panel?.Dispose();
+            icon.Icon?.Dispose();
             icon.Dispose();
             menu.Dispose();
             stop.Dispose();

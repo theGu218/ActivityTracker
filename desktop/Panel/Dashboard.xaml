@@ -1,0 +1,98 @@
+<Window x:Class="ActivityTracker.Dashboard"
+ xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+ xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+ xmlns:local="clr-namespace:ActivityTracker"
+ Title="ActivityTracker  ·  桌面预览版" Width="956" Height="658" MinWidth="760" MinHeight="560"
+ WindowStartupLocation="CenterScreen" Background="#F2F6F6" Foreground="#162F36"
+ FontFamily="Segoe UI, Microsoft YaHei UI" FontSize="14" UseLayoutRounding="True">
+ <Window.Resources>
+  <SolidColorBrush x:Key="Subtle" Color="#546B72"/>
+  <Style TargetType="Button">
+   <Setter Property="Cursor" Value="Hand"/>
+   <Setter Property="Foreground" Value="White"/>
+   <Setter Property="Background" Value="#007567"/>
+   <Setter Property="Padding" Value="19,10"/>
+   <Setter Property="Template">
+    <Setter.Value>
+     <ControlTemplate TargetType="Button">
+      <Border Background="{TemplateBinding Background}" CornerRadius="8" Padding="{TemplateBinding Padding}">
+       <ContentPresenter HorizontalAlignment="Center"/>
+      </Border>
+      <ControlTemplate.Triggers>
+       <Trigger Property="IsMouseOver" Value="True"><Setter Property="Background" Value="#045D55"/></Trigger>
+       <Trigger Property="IsPressed" Value="True"><Setter Property="Opacity" Value="0.78"/></Trigger>
+      </ControlTemplate.Triggers>
+     </ControlTemplate>
+    </Setter.Value>
+   </Setter>
+  </Style>
+  <Style TargetType="Border" x:Key="Card">
+   <Setter Property="Background" Value="White"/>
+   <Setter Property="CornerRadius" Value="14"/>
+   <Setter Property="BorderThickness" Value="1"/>
+   <Setter Property="BorderBrush" Value="#DEE8E8"/>
+  </Style>
+  <Style TargetType="TextBlock" x:Key="Number">
+   <Setter Property="FontSize" Value="34"/>
+   <Setter Property="FontWeight" Value="SemiBold"/>
+   <Setter Property="Margin" Value="0,5,0,0"/>
+  </Style>
+ </Window.Resources>
+ <Grid Margin="30,24,30,18">
+  <Grid.RowDefinitions>
+   <RowDefinition Height="Auto"/><RowDefinition Height="Auto"/>
+   <RowDefinition/><RowDefinition Height="Auto"/>
+  </Grid.RowDefinitions>
+  <DockPanel>
+   <StackPanel Orientation="Horizontal" DockPanel.Dock="Right" VerticalAlignment="Center">
+    <Ellipse Name="Lamp" Width="8" Height="8" Fill="#059881" Margin="0,0,8,0"/>
+    <TextBlock Name="Status" Text="正在连接" VerticalAlignment="Center" Margin="0,0,20,0"/>
+    <Button Name="Toggle" Click="OnToggle" Content="暂停记录" IsEnabled="False"/>
+   </StackPanel>
+   <StackPanel>
+    <TextBlock Text="今日专注" FontSize="26" FontWeight="Bold"/>
+    <TextBlock Text="{Binding Date}" Margin="1,4,0,0" Foreground="{StaticResource Subtle}"/>
+   </StackPanel>
+  </DockPanel>
+  <Border Grid.Row="1" Style="{StaticResource Card}" Margin="0,20,0,16" Padding="0,20">
+   <UniformGrid Rows="1">
+    <StackPanel Margin="26,0">
+     <TextBlock Text="专注时长" Foreground="#007567"/>
+     <TextBlock Text="{Binding Focus}" Style="{StaticResource Number}" Foreground="#007567"/>
+    </StackPanel>
+    <Border BorderBrush="#E2EAEA" BorderThickness="1,0" Padding="26,0">
+     <StackPanel>
+      <TextBlock Text="闲置时长" Foreground="{StaticResource Subtle}"/>
+      <TextBlock Text="{Binding Idle}" Style="{StaticResource Number}"/>
+     </StackPanel>
+    </Border>
+    <StackPanel Margin="26,0">
+     <TextBlock Text="累计记录" Foreground="{StaticResource Subtle}" ToolTip="专注与闲置之和，不含暂停和休眠"/>
+     <TextBlock Text="{Binding Awake}" Style="{StaticResource Number}"/>
+    </StackPanel>
+   </UniformGrid>
+  </Border>
+  <Border Grid.Row="2" Style="{StaticResource Card}" Padding="24,20,16,12">
+   <DockPanel>
+    <Grid DockPanel.Dock="Top" Margin="0,0,10,16">
+     <TextBlock Text="应用时间轴" FontSize="18" FontWeight="SemiBold"/>
+     <TextBlock Text="{Binding Count}" HorizontalAlignment="Right" VerticalAlignment="Center"
+                Foreground="{StaticResource Subtle}" FontSize="13"/>
+    </Grid>
+    <Grid>
+     <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
+      <local:Timeline x:Name="Chart"/>
+     </ScrollViewer>
+     <StackPanel Name="Empty" VerticalAlignment="Center" HorizontalAlignment="Center">
+      <TextBlock Text="等待第一段专注记录" FontSize="17" FontWeight="SemiBold" HorizontalAlignment="Center"/>
+      <TextBlock Text="开始使用应用后，这里会显示专注时间段。" Foreground="{StaticResource Subtle}" Margin="0,8,0,0"/>
+     </StackPanel>
+    </Grid>
+   </DockPanel>
+  </Border>
+  <DockPanel Grid.Row="3" Margin="2,14,2,0" TextBlock.FontSize="12" TextBlock.Foreground="{StaticResource Subtle}">
+   <TextBlock Text="关闭窗口后继续记录  ·  从系统托盘退出" DockPanel.Dock="Right"/>
+   <TextBlock Text="仅保存在本机    /    闲置 3 分钟后暂停专注"/>
+  </DockPanel>
+ </Grid>
+</Window>
