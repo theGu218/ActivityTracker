@@ -29,11 +29,13 @@ jobs:
         with:
           python-version: ${{ matrix.python }}
           architecture: x64
+      - name: 阻止本机活动数据进入构建
+        run: python -m tools.check_privacy
       - name: 安装项目依赖
         run: python -m pip install -r requirements-dev.txt
       - name: 检查 Python 语法和运行依赖导入
         run: |
-          python -W error::SyntaxWarning -m compileall -q main.py tracker tests
+          python -W error::SyntaxWarning -m compileall -q main.py tracker tests tools
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           python -c "import main, win32com.shell.shell, pycaw.utils, comtypes, psutil"
       - name: 校验看板脚本

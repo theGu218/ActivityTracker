@@ -6,6 +6,7 @@ venv/
 *.db-*
 *.sqlite*
 *.log
+*.log.*
 logs/
 data/
 bootstrap.ini
@@ -15,5 +16,6 @@ build/
 .pytest_cache/
 .coverage
 .env
+.env.*
 .vscode/
 .idea/
