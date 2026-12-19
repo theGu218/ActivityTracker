@@ -64,6 +64,7 @@ def collect(server):
     failures = 0
     while not stop.is_set():
         config = server.config
+        server.audio.aliases = config["aliases"]
         interval = config["interval"]
         start, before = datetime.now(), time.monotonic()
         try:

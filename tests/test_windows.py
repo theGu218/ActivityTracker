@@ -8,6 +8,15 @@ from tracker.audio import Gate, levels
 
 
 class SoundTests(unittest.TestCase):
+    def test_alternating_audio_processes_share_one_confirmation(self):
+        gate = Gate()
+        for i in range(25):
+            name = ("mumunxmain.exe", "mumuplayer.exe")[i // 12 % 2]
+            active = gate.update(i / 4, {name}, {name})
+        self.assertEqual(active, {"mumu"})
+        self.assertEqual(gate.update(6.25, {"helper.exe"}, {"helper.exe"},
+                                     {"helper.exe": "mumu"}), {"mumu"})
+
     def test_unplugged_output_does_not_hide_other_audio(self):
         disconnected = Mock()
         disconnected.GetMute.side_effect = OSError("模拟拔出耳机")

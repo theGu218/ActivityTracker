@@ -4,12 +4,17 @@ import time
 
 import psutil
 
+from .rules import identify
+
 
 class Gate:
     def __init__(self):
         self.windows = {}
 
-    def update(self, now, loud, audible):
+    def update(self, now, loud, audible, aliases=None):
+        aliases = aliases or {}
+        audible = {identify(name, aliases) for name in audible}
+        loud = {identify(name, aliases) for name in loud}
         self.windows = {k: pair for k, pair in self.windows.items()
                         if k in audible and now - pair[1] <= 1.5}
         for name in loud:
@@ -73,6 +78,7 @@ def levels(outputs):
 
 class Audio:
     def __init__(self):
+        self.aliases = {}
         self.latest = (time.monotonic(), set(), "初始化中")
 
     def read(self):
@@ -107,7 +113,7 @@ class Audio:
             outputs, state = sessions()
             for _ in range(8):
                 now = time.monotonic()
-                active = gate.update(now, *levels(outputs))
+                active = gate.update(now, *levels(outputs), aliases=self.aliases)
                 self.latest = now, active, state
                 if stop.wait(.25):
                     return
