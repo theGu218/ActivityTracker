@@ -25,3 +25,22 @@ resume.Observe(noon, 0, new("code.exe", 179_000));
 resume.Observe(noon.AddSeconds(2), 2000, new("code.exe", 500));
 Check(resume.Today.Focus == 1500 && resume.Today.Spans.Count == 2,
       "同一采样区间内先闲置再输入，恢复后重新计时");
+
+var path = Path.Combine(Path.GetTempPath(), $"at-{Guid.NewGuid():N}.db");
+using (var store = new History(path))
+{
+    var saved = new FocusClock(store.Read);
+    saved.Recorded += store.Add;
+    for (int i = 0; i < 4; i++)
+    {
+        saved.Observe(noon.AddSeconds(i), 1000 * i, new(i < 2 ? "code.exe" : "chrome.exe", 0));
+        if (i == 1) store.Flush();
+    }
+}
+using (var store = new History(path))
+{
+    var saved = store.Read(DateOnly.FromDateTime(noon));
+    Check(saved.Awake == 3000 && saved.Focus == 3000 && saved.Spans.Count == 2 &&
+          saved.Spans[0].Duration == 2000 && saved.Spans[1].App == "chrome.exe",
+          "跨批次连续计时，关闭后重开独立数据库仍能还原时间段");
+}
