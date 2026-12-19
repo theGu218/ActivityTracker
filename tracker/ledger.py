@@ -1,5 +1,5 @@
 """稳定采样区间的双账本结算。输入均为聚合后的应用标识。"""
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from datetime import datetime, timedelta
 
 
@@ -20,7 +20,18 @@ class Ledger:
     def reset(self):
         self.last = ""
 
-    def record(self, start: datetime, ms: int, sample: Sample, afk_ms: int):
+    def record(self, start: datetime, ms: int, sample: Sample, afk_ms: int, *, end_idle_ms=None):
+        # 只在可能触及闲置阈值的区间核对最新输入时刻，不保存输入事件。
+        if (sample.idle_ms + ms >= afk_ms and end_idle_ms is not None
+                and 0 < end_idle_ms <= ms and not sample.locked):
+            before_input = ms - end_idle_ms
+            self._settle(start, before_input, sample, afk_ms)
+            start += timedelta(milliseconds=before_input)
+            sample = replace(sample, idle_ms=0)
+            ms = end_idle_ms
+        self._settle(start, ms, sample, afk_ms)
+
+    def _settle(self, start, ms, sample, afk_ms):
         focus_ms = max(0, min(ms, afk_ms - sample.idle_ms))
         if sample.app in sample.audio:
             focus_ms = ms

@@ -20,7 +20,7 @@ from tracker.audio import Audio
 from tracker.http import Server
 from tracker.ledger import Ledger, Sample
 from tracker.store import Store
-from tracker.windows import instance, sample, user_sid
+from tracker.windows import idle_ms, instance, sample, user_sid
 
 HOME = Path(os.environ["LOCALAPPDATA"]) / "ActivityTracker"
 
@@ -77,7 +77,7 @@ def collect(server):
         elapsed = round((now - before) * 1000)
         wall = (datetime.now() - start).total_seconds()
         if elapsed <= (interval + 2)*1000 and abs(wall-elapsed/1000) < 2:
-            ledger.record(start, elapsed, observed, config["afk"]*1000)
+            ledger.record(start, elapsed, observed, config["afk"]*1000, end_idle_ms=idle_ms())
         else:
             ledger.reset()
         if now >= flush_at:
