@@ -44,3 +44,12 @@ using (var store = new History(path))
           saved.Spans[0].Duration == 2000 && saved.Spans[1].App == "chrome.exe",
           "跨批次连续计时，关闭后重开独立数据库仍能还原时间段");
 }
+
+Check(Foreground.Group("MuMuNxMain.exe") == "mumu" &&
+      Foreground.Group("MuMuPlayer.exe") == "mumu" &&
+      Foreground.Group("SteamWebHelper.exe") == "steam" &&
+      Foreground.Group("LockApp.exe") == null,
+      "同组前台进程统一标识，锁屏界面排除");
+var current = Foreground.Read();
+Check(current.IdleMs >= 0 && (current.App == null || !current.App.Contains('\\')),
+      "真实 Windows 采样只返回应用标识和闲置毫秒");
