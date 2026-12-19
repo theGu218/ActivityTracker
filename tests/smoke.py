@@ -50,22 +50,37 @@ def smoke(command):
                 conn.request("GET", route)
                 response = conn.getresponse()
                 assert response.status == 200 and response.read()
-            for _ in range(int(os.getenv("TRACKER_SMOKE_SECONDS", 5))):
-                time.sleep(1)
-                if _ % 10 == 9:
-                    assert call("stats")["error"] == ""
-                    print("elapsed:", _+1, "rss_MiB:", round(psutil.Process(proc.pid).memory_info().rss/2**20,1))
-            info = call("stats")
+            seconds = int(os.getenv("TRACKER_SMOKE_SECONDS", 5))
             parent = psutil.Process(proc.pid)
+            started = time.monotonic()
+            processes = [parent, *parent.children(recursive=True)]
+            for p in processes:
+                p.cpu_percent()
+            rss_samples = []
+            for elapsed in range(1, seconds + 1):
+                time.sleep(1)
+                rss_samples.append(sum(p.memory_info().rss for p in processes))
+                if elapsed % 10 == 0:
+                    assert call("stats?range=all")["error"] == ""
+                    print("elapsed:", elapsed, "rss_MiB:", round(rss_samples[-1]/2**20, 1))
+            info = call("stats?range=all")
+            cpu = sum(p.cpu_percent() for p in processes)
+            print("sample_s:", round(time.monotonic()-started,1),
+                  "cpu_one_core_pct:", round(cpu, 2),
+                  "machine_pct:", round(cpu/(psutil.cpu_count() or 1), 3),
+                  "max_sampled_MiB:", round(max(rss_samples)/2**20, 1))
             mem = [p.memory_info() for p in [parent, *parent.children(recursive=True)]]
             print("audio:", info["audio_state"], "awake_ms:", info["awake"],
                   "working_set_MiB:", round(sum(m.rss for m in mem) / 2**20,1),
                   "private_MiB:", round(sum(m.private for m in mem) / 2**20,1))
             assert info["awake"] > 0
-            if info["awake"] > 35000:
+            if seconds >= 40:
+                assert max(rss_samples) <= 80_000_000, "采样工作集超出 80 MB"
                 snapshot = sqlite3.connect((home/"activity.db").as_uri()+"?mode=ro", uri=True)
                 try:
-                    assert snapshot.execute("SELECT SUM(awake) FROM daily").fetchone()[0] >= 25000
+                    committed = snapshot.execute("SELECT SUM(awake) FROM daily").fetchone()[0]
+                    print("committed_before_exit_ms:", committed)
+                    assert committed and committed >= 25000
                 finally:
                     snapshot.close()
             assert info["focus"] + info["idle"] == info["awake"]
