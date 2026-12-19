@@ -1,6 +1,6 @@
 # ActivityTracker
 
-Windows 本地应用时长统计工具。后台采集应用级活动，用默认浏览器查看离线看板。当前版本为 **1.0.0-alpha.1**，适合本地试用。
+Windows 本地应用时长统计工具。后台采集应用级活动，用默认浏览器查看离线看板。当前版本为 **1.0.0-alpha.2**，适合本地试用。
 
 ## 试用
 
@@ -74,4 +74,6 @@ python -m venv .venv
 5. 发布前完成真实音乐播放与暂停、MuMu 多开、锁屏、休眠、登录自启及长时间内存测试。核对 SQLite 运行库版本和 [WAL 修复说明](https://sqlite.org/wal.html#the_wal_reset_bug)。
 6. 确认发布范围、许可与更新日志后，给验证过的提交打版本标签，在 GitHub Releases 附上整个目录的压缩包及校验值。
 
-详见 [更新日志](changelog.md)。
+普通推送与 PR 自动生成带提交号的 ZIP、SHA256 和更新说明，在对应 Actions 运行页的 Artifacts 中保留 14 天。仅版本标签会进入发布草稿步骤。CI 在 Windows 目录版上试跑 42 秒，检查工作集峰值样本和退出前的定期写入，不能替代长时间真机验证。
+
+参考 [更新日志](changelog.md)、[架构与统计口径](docs/ARCHITECTURE.md)、[路线图](docs/ROADMAP.md)、[隐私说明](PRIVACY.md)、[贡献指南](CONTRIBUTING.md) 与 [看板回归检查](tests/dashboard.md)。

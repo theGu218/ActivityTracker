@@ -7,6 +7,7 @@ GROUPS = {
 }
 MEMBERS = {exe: key for key, names in GROUPS.items() for exe in names}
 HELPERS = {"steamwebhelper.exe", "wechatappex.exe"}
+MUMU_SERVICES = {"mumunxservice.exe", "mumuremoteservice.exe", "mumuupdater.exe"}
 NAMES = {
     "code.exe": "Visual Studio Code", "msedge.exe": "Microsoft Edge",
     "chrome.exe": "Google Chrome", "firefox.exe": "Firefox",
@@ -32,6 +33,8 @@ def identify(exe, aliases):
 
 def eligible(exe, aliases):
     name = exe.casefold()
+    if name in MUMU_SERVICES and identify(name, aliases) == "mumu":
+        return False
     return name not in HELPERS and ("mumu" not in name or name in MEMBERS or name in aliases)
 
 

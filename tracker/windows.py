@@ -63,7 +63,7 @@ def sample(settings, sound):
                     app = identify(exe, aliases)
         except (psutil.Error, win32gui.error, OSError):
             pass
-    return Sample(app, idle_ms(), {identify(k, aliases) for k in sound}, running, is_locked)
+    return Sample(app, idle_ms(), sound, running, is_locked)
 
 
 def user_sid():

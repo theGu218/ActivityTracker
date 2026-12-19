@@ -4,12 +4,17 @@ import time
 
 import psutil
 
+from .rules import identify
+
 
 class Gate:
     def __init__(self):
         self.windows = {}
 
-    def update(self, now, loud, audible):
+    def update(self, now, loud, audible, aliases=None):
+        aliases = aliases or {}
+        audible = {identify(name, aliases) for name in audible}
+        loud = {identify(name, aliases) for name in loud}
         self.windows = {k: pair for k, pair in self.windows.items()
                         if k in audible and now - pair[1] <= 1.5}
         for name in loud:
@@ -19,18 +24,25 @@ class Gate:
 
 
 def sessions():
+    from comtypes import CLSCTX_ALL
     from pycaw.utils import AudioUtilities
     from pycaw.api.audioclient import ISimpleAudioVolume
-    from pycaw.api.audiopolicy import IAudioSessionControl2
-    from pycaw.api.endpointvolume import IAudioMeterInformation
+    from pycaw.api.audiopolicy import IAudioSessionControl2, IAudioSessionManager2
+    from pycaw.api.endpointvolume import IAudioMeterInformation, IAudioEndpointVolume
 
-    devices = AudioUtilities.GetAllDevices(0, 1)  # eRender, DEVICE_STATE_ACTIVE
+    def activate(device, interface):
+        return device.Activate(interface._iid_, CLSCTX_ALL, None).QueryInterface(interface)
+
+    # 只查询活动输出端点的会话和音量，无需读取名称、驱动等全部设备属性。
+    devices = AudioUtilities.GetDeviceEnumerator().EnumAudioEndpoints(0, 1)
     outputs = []
     failed = False
-    for device in devices:
+    for index in range(devices.GetCount()):
         try:
-            group = device.AudioSessionManager.GetSessionEnumerator()
-            volume = device.EndpointVolume
+            device = devices.Item(index)
+            manager = activate(device, IAudioSessionManager2)
+            group = manager.GetSessionEnumerator()
+            volume = activate(device, IAudioEndpointVolume)
             meters = []
             outputs.append((volume, meters))
             for i in range(group.GetCount()):
@@ -53,13 +65,18 @@ def sessions():
 def levels(outputs):
     audible, loud = set(), set()
     for volume, meters in outputs:
-        if not meters or volume.GetMute() or volume.GetMasterVolumeLevelScalar() <= 0:
+        try:
+            if not meters or volume.GetMute() or volume.GetMasterVolumeLevelScalar() <= 0:
+                continue
+        except Exception:
+            # 设备热拔插只影响当前端点，下轮枚举会移除它。
             continue
         for exe, session, meter in meters:
             try:
                 if not session.GetMute() and session.GetMasterVolume() > 0:
+                    peak = meter.GetPeakValue()
                     audible.add(exe)
-                    if meter.GetPeakValue() > .001:
+                    if peak > .001:
                         loud.add(exe)
             except Exception:  # 会话可在两次读取之间释放
                 continue
@@ -68,6 +85,7 @@ def levels(outputs):
 
 class Audio:
     def __init__(self):
+        self.aliases = {}
         self.latest = (time.monotonic(), set(), "初始化中")
 
     def read(self):
@@ -102,7 +120,7 @@ class Audio:
             outputs, state = sessions()
             for _ in range(8):
                 now = time.monotonic()
-                active = gate.update(now, *levels(outputs))
+                active = gate.update(now, *levels(outputs), aliases=self.aliases)
                 self.latest = now, active, state
                 if stop.wait(.25):
                     return

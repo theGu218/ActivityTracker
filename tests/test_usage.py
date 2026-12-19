@@ -20,6 +20,21 @@ class UsageTests(unittest.TestCase):
     def report(self):
         return self.db.report("2026-12-19", "2026-12-19")
 
+    def test_input_just_before_threshold_preserves_focus(self):
+        self.ledger.record(self.start, 2000, Sample("code.exe", 179000), 180000,
+                           end_idle_ms=1500)
+        self.ledger.record(self.start + timedelta(seconds=2), 2000,
+                           Sample("code.exe", 1500), 180000)
+        r = self.report()
+        self.assertEqual((r["focus"], r["uses"], r["idle"]), (4000, 1, 0))
+
+    def test_afk_recovery_splits_whitelist_and_focus_at_input(self):
+        self.ledger.record(self.start, 2000, Sample("mumu", 179000, running={"mumu"}),
+                           180000, end_idle_ms=500)
+        r = self.report()
+        self.assertEqual((r["focus"], r["standby"], r["uses"]), (1500, 500, 2))
+        self.assertEqual([x["duration"] for x in r["timeline"]], [500, 1000])
+
     def test_four_hours(self):
         # 四段已判定的稳定区间。最后一段开始前已达到闲置阈值。
         for i, app in enumerate(["code.exe", "code.exe", "msedge.exe", "msedge.exe"]):
@@ -61,3 +76,12 @@ class UsageTests(unittest.TestCase):
         self.assertEqual(self.report()["focus"],2000)
         r = self.db.report("2026-12-19","2026-12-20")
         self.assertEqual((r["uses"], len(r["timeline"]), r["focus"]), (1,2,5000))
+
+    def test_gap_between_samples_does_not_join_segments(self):
+        self.ledger.record(self.start, 2000, Sample("code.exe"), 180000)
+        self.db.flush()
+        resumed = self.start + timedelta(minutes=15)
+        self.ledger.record(resumed, 2000, Sample("code.exe"), 180000)
+        r = self.report()
+        self.assertEqual((r["uses"], len(r["timeline"]), r["awake"]), (2, 2, 4000))
+        self.assertEqual(r["timeline"][0]["start"], int(resumed.timestamp()*1000))
