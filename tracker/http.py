@@ -4,7 +4,7 @@ import logging
 import secrets
 from datetime import date, timedelta
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
-from threading import BoundedSemaphore
+from threading import BoundedSemaphore, Event
 from urllib.parse import parse_qs, urlsplit
 
 from . import VERSION
@@ -67,6 +67,8 @@ class Server(ThreadingHTTPServer):
         self.config = DEFAULTS | db.settings()
         self.slots = BoundedSemaphore(6)
         self.error = ""
+        self.save_finished = Event()
+        self.saved = False
         super().__init__(("127.0.0.1", port), Handler)
         self.host = f"127.0.0.1:{self.server_port}"
 
@@ -145,9 +147,10 @@ class Handler(BaseHTTPRequestHandler):
         if path == "/api/v1/changelog" and get:
             return self.send(200, (ROOT/"changelog.md").read_text(encoding="utf-8"))
         if path == "/api/v1/shutdown" and self.command == "POST":
-            self.send(200, {"stopping":True})
             s.stop.set()
-            return
+            if not s.save_finished.wait(12) or not s.saved:
+                return self.send(503, {"error":"未确认最终保存，请检查本地日志和剩余磁盘空间。"})
+            return self.send(200, {"stopping":True})
         self.send(404, {"error":"接口不存在"})
 
     def handle_api(self):

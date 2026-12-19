@@ -227,7 +227,7 @@ $("quit").onclick=guarded(async ()=>{
   await api("shutdown",{},"POST");
   stopped=true;clearTimeout(timer);++seq;
   $("status").className="";$("status").textContent="正在退出";
-  $("settings").replaceChildren(el("h2","已发送退出请求，可以关闭标签页。","heading"));
+  $("settings").replaceChildren(el("h2","已保存记录，可以关闭标签页。","heading"));
   document.querySelector("nav").hidden=true;
 });
 document.querySelectorAll("[data-tab]").forEach(button=>button.onclick=()=>{

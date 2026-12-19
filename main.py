@@ -112,8 +112,12 @@ def run(port, service):
             if not service:
                 Thread(target=open_dashboard, args=(port,), daemon=True).start()
             collect(server)
+            # 采集线程已结算末段。必须先提交，再通知等待退出确认的页面。
+            db.flush()
+            server.saved = True
         finally:
             stop.set()
+            server.save_finished.set()
             server.shutdown()
             server.server_close()
             sound.join(timeout=2)
@@ -140,6 +144,7 @@ def main():
         logging.exception("启动或采集失败")
         if not args.service:
             notify(f"无法启动或继续采集。请检查端口及数据目录。\n{exc}\n{HOME}")
+        raise SystemExit(1) from exc
 
 
 if __name__ == "__main__":
