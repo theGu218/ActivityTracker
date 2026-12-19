@@ -38,7 +38,7 @@ public partial class Dashboard : Window
             Lamp.Fill = snapshot.SaveFailed ? Brushes.OrangeRed : paused ? Brushes.DarkGoldenrod : Brushes.SeaGreen;
             var model = new Overview(snapshot);
             DataContext = model;
-            Empty.Visibility = model.Rows.Length == 0 ? Visibility.Visible : Visibility.Collapsed;
+            Empty.Visibility = model.IsEmpty ? Visibility.Visible : Visibility.Collapsed;
             Chart.Update(model);
         }
         catch (Exception ex) when (ex is IOException or TimeoutException or OperationCanceledException

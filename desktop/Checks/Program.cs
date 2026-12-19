@@ -143,4 +143,11 @@ using (var store = new History(path))
           RunningApps.Read(list).Contains("checks.exe"), "重开恢复挂机名单，并识别当前会话中的真实测试进程");
 }
 
+var report = new Overview(new Snapshot(0,0,false,false,four.Today.Awake,four.Today.Focus,
+    four.Today.Spans.ToArray()) { Background = four.Today.Background.ToArray() });
+Check(report.Focus == "03:00:00" && report.Idle == "01:00:00" && report.Awake == "04:00:00" &&
+      report.Audio == "04:00:00" && report.StandbyTime == "03:00:00" &&
+      report.Rows.Length == 2 && report.Companions.Length == 2 &&
+      Overview.Duration(90000000) == "25:00:00", "看板主副分开，多应用并行累计超过一天也不回绕");
+
 if (args.Length > 0) await Smoke.Run(Path.GetFullPath(args[0]), args.Contains("--ui"));
