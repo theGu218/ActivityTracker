@@ -121,4 +121,26 @@ using (var audio = new AudioMonitor())
     Console.WriteLine("音频检测状态  " + state.State);
 }
 
+Check(Standby.Normalize(["MuMuPlayer.exe", "mumu", "MuMuNxMain.exe", "Steam.exe", "CloudMusic.exe"])
+          .SequenceEqual(["cloudmusic.exe", "mumu", "steam"]) &&
+      Standby.Match(["MuMuNxService.exe", "MuMuUpdater.exe", "steamwebhelper.exe", "qq.exe"], ["mumu","steam"]).Length == 0 &&
+      Standby.Match(["MuMuPlayer.exe", "MuMuNxMain.exe", "qq.exe"], ["mumu"]).SequenceEqual(["mumu"]) &&
+      Standby.Match(["wechat.exe", "qq.exe"], []).Length == 0, "挂机仅匹配白名单，合并多开并排除辅助进程");
+foreach (string invalid in new[] { @"D:\Games\test.exe", "..", "open.exe --test", "MuMuUpdater.exe" })
+{
+    try { Standby.Normalize([invalid]); throw new Exception("错误接受无效名单"); }
+    catch (ArgumentException) { }
+}
+
+using (var store = new History(path))
+{
+    store.SaveAllowlist(["MuMuPlayer.exe","Checks.exe"]);
+}
+using (var store = new History(path))
+{
+    var list = store.LoadAllowlist();
+    Check(list.SequenceEqual(["checks.exe","mumu"]) &&
+          RunningApps.Read(list).Contains("checks.exe"), "重开恢复挂机名单，并识别当前会话中的真实测试进程");
+}
+
 if (args.Length > 0) await Smoke.Run(Path.GetFullPath(args[0]), args.Contains("--ui"));

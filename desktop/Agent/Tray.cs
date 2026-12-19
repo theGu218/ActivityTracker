@@ -8,6 +8,7 @@ internal sealed class Tray : ApplicationContext
     private readonly History history;
     private readonly FocusClock clock;
     private readonly AudioMonitor audio = new();
+    private string[] allowed;
     private readonly NotifyIcon icon = new();
     private readonly ContextMenuStrip menu = new();
     private readonly ToolStripMenuItem toggle = new();
@@ -22,6 +23,7 @@ internal sealed class Tray : ApplicationContext
     {
         this.silent = silent;
         this.history = history;
+        allowed = history.LoadAllowlist();
         clock = new(history.Read);
         clock.Recorded += history.Add;
         clock.Accompanied += history.AddBackground;
@@ -80,7 +82,11 @@ internal sealed class Tray : ApplicationContext
         {
             try
             {
-                var sample = paused ? default : Foreground.Read() with { Audio = audio.Read().Apps };
+                var sample = paused ? default : Foreground.Read() with
+                {
+                    Audio = audio.Read().Apps,
+                    Standby = RunningApps.Read(allowed)
+                };
                 clock.Observe(DateTime.Now, tick, sample);
                 if (paused) clock.Reset();
             }

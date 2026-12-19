@@ -18,15 +18,7 @@ public static class Foreground
     private static extern bool QueryFullProcessImageName(SafeProcessHandle handle, uint flags,
         [Out] char[] path, ref int size);
 
-    public static string? Group(string exe) => exe.ToLowerInvariant() switch
-    {
-        "" or "lockapp.exe" or "logonui.exe" => null,
-        "mumunxmain.exe" or "mumuplayer.exe" or "nemuplayer.exe" or "mumuplayerglobal.exe" => "mumu",
-        "steam.exe" or "steamwebhelper.exe" => "steam",
-        "wechat.exe" or "weixin.exe" or "wechatappex.exe" => "wechat",
-        "qq.exe" or "qqnt.exe" => "qq",
-        var name => name
-    };
+    public static string? Group(string exe) => Standby.Group(exe);
 
     public static Sample Read()
     {

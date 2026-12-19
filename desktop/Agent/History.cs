@@ -1,4 +1,5 @@
 using Microsoft.Data.Sqlite;
+using System.Text.Json;
 
 namespace ActivityTracker;
 
@@ -93,6 +94,19 @@ public sealed class History : IDisposable
         }
         return day;
     }
+
+    public string[] LoadAllowlist()
+    {
+        using var cmd = Command("SELECT value FROM settings WHERE key='standby'");
+        if (cmd.ExecuteScalar() is not string json) return [];
+        try { return Standby.Normalize(JsonSerializer.Deserialize<string[]>(json) ?? []); }
+        catch (Exception ex) when (ex is ArgumentException or JsonException) { return []; }
+    }
+
+    public void SaveAllowlist(string[] names) => Execute("""
+        INSERT INTO settings(key,value) VALUES('standby',@p0)
+        ON CONFLICT(key) DO UPDATE SET value=excluded.value
+        """, JsonSerializer.Serialize(Standby.Normalize(names)));
 
     public void Flush()
     {
