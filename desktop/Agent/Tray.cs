@@ -27,6 +27,8 @@ internal sealed class Tray : ApplicationContext
         allowed = history.LoadAllowlist();
         display = history.LoadDisplay();
         clock = new(history.Read);
+        ConfigureTiming();
+        Microsoft.Win32.SystemEvents.PowerModeChanged += PowerChanged;
         clock.Recorded += history.Add;
         clock.Accompanied += history.AddBackground;
         icon.Icon = TrayArt.Make();
@@ -77,8 +79,23 @@ internal sealed class Tray : ApplicationContext
         }
     }
 
+    private int powerTransition;
+
+    private void PowerChanged(object sender, Microsoft.Win32.PowerModeChangedEventArgs e)
+    {
+        if (e.Mode != Microsoft.Win32.PowerModes.StatusChange)
+            Interlocked.Exchange(ref powerTransition, 1);
+    }
+
+    private void ConfigureTiming()
+    {
+        pulse.Interval = display.Interval * 1000;
+        clock.Configure(display);
+    }
+
     private void SampleNow()
     {
+        if (Interlocked.Exchange(ref powerTransition, 0) != 0) clock.Reset();
         long tick = Environment.TickCount64;
         if (!paused || clock.Today.Date != DateOnly.FromDateTime(DateTime.Now))
         {
@@ -119,7 +136,15 @@ internal sealed class Tray : ApplicationContext
         string? error = null;
         if (action == ActionId.SetDisplay && options != null && !quitting)
         {
-            try { history.SaveDisplay(options); display = options; }
+            try
+            {
+                bool changed = display.Interval != options.Interval || display.IdleMinutes != options.IdleMinutes ||
+                    display.ExemptAudio != options.ExemptAudio;
+                if (changed) SampleNow();
+                history.SaveDisplay(options);
+                display = options;
+                if (changed) ConfigureTiming();
+            }
             catch (SqliteException) { error = "无法保存显示设置，请重试。"; }
         }
         if (action == ActionId.SetAllowlist && names != null && !quitting)
@@ -166,6 +191,7 @@ internal sealed class Tray : ApplicationContext
         if (disposing && !disposed)
         {
             disposed = true;
+            Microsoft.Win32.SystemEvents.PowerModeChanged -= PowerChanged;
             Application.Idle -= Start;
             stop.Cancel();
             pulse.Dispose();
