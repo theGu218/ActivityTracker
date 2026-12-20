@@ -20,6 +20,8 @@ partial class Settings {
     public Settings(Snapshot snapshot, int startPage = 1){
         initial=snapshot;
         page=startPage;
+        closing=snapshot.Display.CloseMode;
+        LoadLogin();
         layout=snapshot.Display.Layout;
         theme=snapshot.Display.Theme;
         hue=snapshot.Display.Hue;
@@ -83,15 +85,15 @@ partial class Settings {
         var quick=Btn(Line(Place(Icon(dark?"\uE706":"\uE708",16,Hint),M(0,0,8)),T(dark?"切到浅色":"切到深色",13,Hint)),
             ()=>{theme=dark?1:2;ShowPage();},"预览另一种主题",null,new Thickness(10,8,10,8));
         var header=Place(Cols("* a",title,quick),M(1,4,0,3));
-        var content=page switch{1=>Personal(),_=>About()};
+        var content=page switch{0=>General(),1=>Personal(),_=>About()};
         var article=Place(Stack(header,content),M(39,29,38,32));article.MaxWidth=1030;
         scroll=new(){Content=article,VerticalScrollBarVisibility=ScrollBarVisibility.Auto,HorizontalScrollBarVisibility=ScrollBarVisibility.Disabled};
         shell=Cols("245 *",Pad(aside,Side,0,M(15,20,15,16)),scroll);
         root.Children.Add(shell);scroll.ScrollToVerticalOffset(pos);
     }
-    private static readonly int[] EnabledPages=[1,5];
+    private static readonly int[] EnabledPages=[0,1,5];
 
-    private DisplayOptions Options() => initial.Display with { Layout=layout, Theme=theme, Hue=hue };
+    private DisplayOptions Options() => initial.Display with { Layout=layout, Theme=theme, Hue=hue, CloseMode=closing };
 
     async void Save(){
         if(saving)return;
@@ -100,6 +102,13 @@ partial class Settings {
             var options=Options();
             var result=await Bridge.Send(ActionId.SetDisplay,7000,display:options);
             if(result.SettingsError!=null){Info("未能保存",result.SettingsError);return;}
+            if(available && (startup!=original.Enabled || startup && hidden!=original.Hidden)){
+                try{login.Apply(startup,hidden);}
+                catch(Exception){
+                    Info("登录设置未更新","其他设置已保存。请检查启动目录权限、程序位置及同名快捷方式。");
+                    return;
+                }
+            }
             saving=false;DialogResult=true;
         }
         catch(Exception ex) when(ex is System.IO.IOException or OperationCanceledException or TimeoutException or

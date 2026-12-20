@@ -33,6 +33,7 @@ public partial class Dashboard : Window
         {
             if (IsEnabled && requests.CurrentCount > 0) await Refresh();
         };
+        Closing += OnClosing;
         Closed += (_, _) => timer.Stop();
         PreviewKeyDown += (_, e) =>
         {
@@ -41,6 +42,37 @@ public partial class Dashboard : Window
             e.Handled = true;
             ChooseLayout(index);
         };
+    }
+
+    private bool exiting, exitConfirmed;
+
+    private async void OnClosing(object? sender, System.ComponentModel.CancelEventArgs e)
+    {
+        if (exitConfirmed || failures >= 2 || model == null || Bridge.CheckId != Guid.Empty) return;
+        if (exiting) { e.Cancel = true; return; }
+        int mode = model.Data.Display.CloseMode;
+        if (mode == 0) return;
+        if (mode == 1)
+        {
+            var choice = MessageBox.Show(this, "是否继续在托盘记录？选择“否”将保存并退出。",
+                Title, MessageBoxButton.YesNoCancel, MessageBoxImage.Question);
+            if (choice == MessageBoxResult.Yes) return;
+            if (choice == MessageBoxResult.Cancel) { e.Cancel = true; return; }
+        }
+        e.Cancel = true;
+        exiting = true;
+        timer.Stop();
+        await Task.Yield();
+        try
+        {
+            var response = await Bridge.Send(ActionId.Exit, 8000);
+            if (response.SaveFailed) MessageBox.Show(this, "保存失败，已暂停记录，请检查磁盘后重试。", Title);
+            else { exitConfirmed = true; Close(); }
+        }
+        catch (Exception ex) when (ex is IOException or TimeoutException or OperationCanceledException
+            or UnauthorizedAccessException or System.Text.Json.JsonException)
+        { MessageBox.Show(this, "无法确认后台是否已保存退出，请检查托盘。", Title); }
+        finally { exiting = false; if (!exitConfirmed) timer.Start(); }
     }
 
     private Period SelectedRange()

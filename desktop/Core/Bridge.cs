@@ -13,11 +13,12 @@ public record AppLabel(string Name, string Category);
 public record DisplayOptions
 {
     public int Layout { get; init; }
+    public int CloseMode { get; init; }
     public int Hue { get; init; }
     public int Theme { get; init; }
     public Dictionary<string, AppLabel> Labels { get; init; } = [];
 
-    public bool Valid() => Hue is >= 0 and <= 6 && Layout is >= 0 and <= 2 && Theme is >= 0 and <= 2 &&
+    public bool Valid() => CloseMode is >= 0 and <= 2 && Hue is >= 0 and <= 6 && Layout is >= 0 and <= 2 && Theme is >= 0 and <= 2 &&
         Labels is { Count: <= 256 } && Labels.All(x => x.Key.Length is > 0 and <= 260 &&
             x.Value is { Name.Length: <= 60, Category.Length: <= 24 });
 }

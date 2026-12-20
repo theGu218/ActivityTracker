@@ -140,6 +140,7 @@ internal sealed class Tray : ApplicationContext
             paused = true;
             Save();
             quitting = action == ActionId.Exit && !saveFailed;
+            if (quitting) pulse.Interval = 200;
         }
         else if (action == ActionId.Resume && paused && !quitting)
         {
