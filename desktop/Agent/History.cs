@@ -4,7 +4,7 @@ using System.Text.Json;
 namespace ActivityTracker;
 
 // 仅由托盘的消息线程访问。事务成功前保留增量，失败时下次重试。
-public sealed class History : IDisposable
+public sealed partial class History : IDisposable
 {
     private readonly SqliteConnection db;
     private readonly Dictionary<DateOnly, Day> pending = [];
