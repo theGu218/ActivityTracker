@@ -47,7 +47,7 @@ partial class Settings {
     void ShowPage(bool resetScroll=false){
         Dismiss();
         var pos=resetScroll?0:scroll.VerticalOffset;
-        dark=theme==0?systemDark:theme==2;
+        dark=theme==0?Dashboard.SystemDark():theme==2;
         Resources["Focus"]=B(accent);root.Background=B(Bg);
         root.Children.Clear();
         var logo=Pad(Icon("\uE823",23,onAccent),accent,11,new Thickness(8));
