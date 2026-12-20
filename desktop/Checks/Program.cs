@@ -154,4 +154,6 @@ Check(AllowlistEditor.Parse("MuMuPlayer.exe\r\n\n MuMuNxMain.exe \nnotepad.exe")
           .SequenceEqual(["mumu","notepad.exe"]) && AllowlistEditor.Parse("  ").Length == 0,
       "看板名单编辑器按行去重，并可清空");
 
+SettingsChecks.Run();
+
 if (args.Length > 0) await Smoke.Run(Path.GetFullPath(args[0]), args.Contains("--ui"));

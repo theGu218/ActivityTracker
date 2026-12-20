@@ -16,7 +16,7 @@ internal sealed class StartupLink
         isolated = Bridge.CheckId != Guid.Empty && testDirectory == null;
         var folder = testDirectory ?? Environment.GetFolderPath(Environment.SpecialFolder.Startup);
         path = folder.Length == 0 ? "" : Path.Combine(folder, "ActivityTracker.Desktop.lnk");
-        exe = Path.GetFullPath(Path.Combine(AppContext.BaseDirectory, "..", "ActivityTracker.exe"));
+        exe = testDirectory != null ? Environment.ProcessPath! : Path.GetFullPath(Path.Combine(AppContext.BaseDirectory, "..", "ActivityTracker.exe"));
     }
 
     internal (bool Enabled, bool Hidden) Read()
