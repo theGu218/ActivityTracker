@@ -11,6 +11,7 @@ internal sealed class Tray : ApplicationContext
     private string[] allowed;
     private DisplayOptions display;
     private AppRules rules;
+    private readonly EventWaitHandle settingsSignal = new(false, EventResetMode.AutoReset, Bridge.Name + ".Settings");
     private readonly NotifyIcon icon = new();
     private readonly ContextMenuStrip menu = new();
     private readonly ToolStripMenuItem toggle = new();
@@ -38,6 +39,11 @@ internal sealed class Tray : ApplicationContext
         icon.ContextMenuStrip = menu;
         icon.DoubleClick += (_, _) => OpenPanel();
         menu.Items.Add("查看今日专注", null, (_, _) => OpenPanel());
+        menu.Items.Add("设置", null, (_, _) =>
+        {
+            settingsSignal.Set();
+            OpenPanel();
+        });
         menu.Items.Add(toggle);
         toggle.Click += (_, _) => Handle(paused ? ActionId.Resume : ActionId.Pause);
         menu.Items.Add("保存并退出", null, (_, _) => Handle(ActionId.Exit));
@@ -235,6 +241,7 @@ internal sealed class Tray : ApplicationContext
             pulse.Dispose();
             audio.Dispose();
             panel?.Dispose();
+            settingsSignal.Dispose();
             icon.Icon?.Dispose();
             icon.Dispose();
             menu.Dispose();

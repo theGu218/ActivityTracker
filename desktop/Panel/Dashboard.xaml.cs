@@ -28,13 +28,32 @@ public partial class Dashboard : Window
         ShowActivated = Bridge.CheckId == Guid.Empty;
         Toggle.IsEnabled = Theme.IsEnabled = false;
         Palette(0, false);
-        Loaded += async (_, _) => { timer.Start(); await Refresh(); };
+        var signal = new EventWaitHandle(false, EventResetMode.AutoReset, Bridge.Name + ".Settings");
+        RegisteredWaitHandle? subscription = null;
+        Loaded += async (_, _) =>
+        {
+            timer.Start();
+            await Refresh();
+            if (!IsLoaded) return;
+            subscription = ThreadPool.RegisterWaitForSingleObject(signal, (_, _) =>
+            {
+                Dispatcher.InvokeAsync(() =>
+                {
+                    if (IsLoaded && !editing && !exiting) OpenSettings();
+                });
+            }, null, Timeout.Infinite, false);
+        };
         timer.Tick += async (_, _) =>
         {
-            if (IsEnabled && requests.CurrentCount > 0) await Refresh();
+            if (IsEnabled && !editing && !exiting && requests.CurrentCount > 0) await Refresh();
         };
         Closing += OnClosing;
-        Closed += (_, _) => timer.Stop();
+        Closed += (_, _) =>
+        {
+            timer.Stop();
+            subscription?.Unregister(null);
+            signal.Dispose();
+        };
         PreviewKeyDown += (_, e) =>
         {
             int index = (int)e.Key - (int)Key.D1;

@@ -137,6 +137,8 @@ public static class Bridge
                     }
                     catch (Exception ex) when (ex is JsonException or ArgumentException) { continue; }
                 }
+                if (action is ActionId.Inspect or ActionId.SetDisplay or ActionId.Flush)
+                    limit.CancelAfter(30000);
                 var reply = handle(action, allowed, range, display);
                 await JsonSerializer.SerializeAsync(pipe, reply, cancellationToken: limit.Token);
             }
