@@ -33,6 +33,7 @@ internal partial class Board : Canvas
         TextOptions.SetTextFormattingMode(this, TextFormattingMode.Ideal);
         TextOptions.SetTextRenderingMode(this, TextRenderingMode.Grayscale);
         if (design == 1) DrawAnalytics();
+        else if (design == 2) DrawClock();
         else DrawTimeline();
     }
 
