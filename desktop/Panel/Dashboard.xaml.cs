@@ -10,7 +10,7 @@ namespace ActivityTracker;
 
 public partial class Dashboard : Window
 {
-    private static readonly string[] LayoutNames = ["时间轴"];
+    private static readonly string[] LayoutNames = ["时间轴", "数据分析"];
     private static readonly string[] Themes = ["系统", "浅色", "深色"];
     private readonly DispatcherTimer timer = new() { Interval = TimeSpan.FromSeconds(3) };
     private readonly SemaphoreSlim requests = new(1);

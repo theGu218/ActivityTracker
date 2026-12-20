@@ -32,7 +32,8 @@ internal partial class Board : Canvas
         center = centerTime;
         TextOptions.SetTextFormattingMode(this, TextFormattingMode.Ideal);
         TextOptions.SetTextRenderingMode(this, TextRenderingMode.Grayscale);
-        DrawTimeline();
+        if (design == 1) DrawAnalytics();
+        else DrawTimeline();
     }
 
     string Paper => night ? "#151C28" : "#FFFFFF";
