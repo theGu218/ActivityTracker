@@ -7,6 +7,7 @@ namespace ActivityTracker;
 public sealed partial class History : IDisposable
 {
     private readonly SqliteConnection db;
+    public string FilePath => db.DataSource;
     private readonly Dictionary<DateOnly, Day> pending = [];
 
     public History(string path)

@@ -4,7 +4,7 @@ using System.Text.Json;
 
 namespace ActivityTracker;
 
-public enum ActionId : byte { Read, Pause, Resume, Show, Exit, SetAllowlist, Report, SetDisplay, Catalog }
+public enum ActionId : byte { Read, Pause, Resume, Show, Exit, SetAllowlist, Report, SetDisplay, Catalog, Flush }
 
 public record Period(DateOnly First, DateOnly Last);
 public record DailyFocus(DateOnly Day, long Focus);
@@ -41,6 +41,7 @@ public record Snapshot(int Agent, int Window, bool Paused, bool SaveFailed, long
     long Focus, FocusSpan[] Spans)
 {
     public BackgroundSpan[] Background { get; init; } = [];
+    public string DatabasePath { get; init; } = "";
     public string[] KnownApps { get; init; } = [];
     public string[] Allowed { get; init; } = [];
     public string AudioStatus { get; init; } = "初始化中";

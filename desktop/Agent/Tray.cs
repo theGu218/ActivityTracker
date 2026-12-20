@@ -171,6 +171,7 @@ internal sealed class Tray : ApplicationContext
             }
             catch (SqliteException) { error = "保存失败，请检查磁盘空间并重试。"; }
         }
+        if (action == ActionId.Flush) Save();
         if (action == ActionId.Show) OpenPanel();
         if (action is ActionId.Pause or ActionId.Exit && !quitting)
         {
@@ -193,6 +194,7 @@ internal sealed class Tray : ApplicationContext
             range == null ? day.Spans.ToArray() : [])
         {
             Background = range == null ? day.Background.ToArray() : [], Allowed = allowed, Display = display,
+            DatabasePath = action is ActionId.Catalog or ActionId.Flush ? history.FilePath : "",
             AudioStatus = audio.Read().State, SettingsError = error
         };
         if (action == ActionId.Catalog)

@@ -96,13 +96,13 @@ partial class Settings {
         var quick=Btn(Line(Place(Icon(dark?"\uE706":"\uE708",16,Hint),M(0,0,8)),T(dark?"切到浅色":"切到深色",13,Hint)),
             ()=>{theme=dark?1:2;ShowPage();},"预览另一种主题",null,new Thickness(10,8,10,8));
         var header=Place(Cols("* a",title,quick),M(1,4,0,3));
-        var content=page switch{0=>General(),1=>Personal(),2=>Statistics(),3=>Apps(),_=>About()};
+        var content=page switch{0=>General(),1=>Personal(),2=>Statistics(),3=>Apps(),4=>Privacy(),_=>About()};
         var article=Place(Stack(header,content),M(39,29,38,32));article.MaxWidth=1030;
         scroll=new(){Content=article,VerticalScrollBarVisibility=ScrollBarVisibility.Auto,HorizontalScrollBarVisibility=ScrollBarVisibility.Disabled};
         shell=Cols("245 *",Pad(aside,Side,0,M(15,20,15,16)),scroll);
         root.Children.Add(shell);scroll.ScrollToVerticalOffset(pos);
     }
-    private static readonly int[] EnabledPages=[0,1,2,3,5];
+    private static readonly int[] EnabledPages=[0,1,2,3,4,5];
 
     private DisplayOptions Options() => rules with { Layout=layout, Theme=theme, Hue=hue, CloseMode=closing,
         IdleMinutes=minutes[limit], Interval=sample+1, ExemptAudio=exempt };

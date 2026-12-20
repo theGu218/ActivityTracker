@@ -5,6 +5,7 @@
     <AssemblyName>ActivityTracker.Panel</AssemblyName>
   </PropertyGroup>
   <ItemGroup>
+    <PackageReference Include="Microsoft.Data.Sqlite" Version="10.0.16" />
     <ProjectReference Include="../Core/Core.csproj" />
   </ItemGroup>
 </Project>
