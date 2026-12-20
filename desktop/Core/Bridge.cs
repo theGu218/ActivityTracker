@@ -4,14 +4,18 @@ using System.Text.Json;
 
 namespace ActivityTracker;
 
-public enum ActionId : byte { Read, Pause, Resume, Show, Exit, SetAllowlist, Report, SetDisplay, Catalog, Flush }
+public enum ActionId : byte { Read, Pause, Resume, Show, Exit, SetAllowlist, Report, SetDisplay, Catalog, Flush, Inspect }
 
+public record DeletionImpact(DateOnly Cutoff, DateOnly? First, DateOnly? Last, int Count);
 public record Period(DateOnly First, DateOnly Last);
 public record DailyFocus(DateOnly Day, long Focus);
 public record AppTotal(string Key, long Focus, long Audio, long Standby);
 public record AppLabel(string Name, string Category);
 public record DisplayOptions
 {
+    public int KeepDays { get; init; }
+    public DeletionImpact? Confirmation { get; init; }
+    public bool Shortens(int previous) => KeepDays > 0 && (previous == 0 || KeepDays < previous);
     public int Layout { get; init; }
     public static int[] IdleChoices => [1, 3, 5, 10, 15, 30];
     public int IdleMinutes { get; init; } = 3;
@@ -26,7 +30,7 @@ public record DisplayOptions
     public int Theme { get; init; }
     public Dictionary<string, AppLabel> Labels { get; init; } = [];
 
-    public bool Valid() => IdleChoices.Contains(IdleMinutes) && Interval is >= 1 and <= 5 &&
+    public bool Valid() => KeepDays is 0 or 30 or 90 or 365 && IdleChoices.Contains(IdleMinutes) && Interval is >= 1 and <= 5 &&
         CloseMode is >= 0 and <= 2 && Hue is >= 0 and <= 6 && Layout is >= 0 and <= 2 && Theme is >= 0 and <= 2 &&
         Aliases is { Count: <= 256 } && Aliases.All(x => AppRules.IsKey(x.Key) &&
             AppRules.IsKey(x.Value) && !Aliases.ContainsKey(x.Value)) &&
@@ -41,6 +45,7 @@ public record Snapshot(int Agent, int Window, bool Paused, bool SaveFailed, long
     long Focus, FocusSpan[] Spans)
 {
     public BackgroundSpan[] Background { get; init; } = [];
+    public DeletionImpact? Impact { get; init; }
     public string DatabasePath { get; init; } = "";
     public string[] KnownApps { get; init; } = [];
     public string[] Allowed { get; init; } = [];
@@ -66,7 +71,7 @@ public static class Bridge
         {
             ActionId.SetAllowlist => JsonSerializer.SerializeToUtf8Bytes(Standby.Normalize(allowed ?? throw new ArgumentNullException(nameof(allowed)))),
             ActionId.Report => JsonSerializer.SerializeToUtf8Bytes(range),
-            ActionId.SetDisplay => JsonSerializer.SerializeToUtf8Bytes(display),
+            ActionId.SetDisplay or ActionId.Inspect => JsonSerializer.SerializeToUtf8Bytes(display),
             _ => null
         };
         if (payload?.Length > MaxSize(action)) throw new InvalidDataException("设置过长");
@@ -103,7 +108,7 @@ public static class Bridge
                 string[]? allowed = null;
                 Period? range = null;
                 DisplayOptions? display = null;
-                if (action is ActionId.SetAllowlist or ActionId.Report or ActionId.SetDisplay)
+                if (action is ActionId.SetAllowlist or ActionId.Report or ActionId.SetDisplay or ActionId.Inspect)
                 {
                     byte[] size = new byte[4];
                     await pipe.ReadExactlyAsync(size, limit.Token);
@@ -118,7 +123,7 @@ public static class Bridge
                             range = JsonSerializer.Deserialize<Period>(json);
                             if (range == null || range.First > range.Last || range.Last > DateOnly.FromDateTime(DateTime.Today)) continue;
                         }
-                        else if (action == ActionId.SetDisplay)
+                        else if (action is ActionId.SetDisplay or ActionId.Inspect)
                         {
                             display = JsonSerializer.Deserialize<DisplayOptions>(json);
                             if (display == null || !display.Valid()) continue;

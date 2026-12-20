@@ -9,6 +9,22 @@ using V=System.Windows.VerticalAlignment;
 namespace ActivityTracker;
 
 partial class Settings {
+    static readonly int[] Keep=[0,365,90,30];
+    int retention;
+
+    async Task<DeletionImpact?> ConfirmRetention(int days){
+        var reply=await Bridge.Send(ActionId.Inspect,10000,display:new(){KeepDays=days});
+        if(reply.Impact is not {} impact){
+            Info("保留期限未更改",reply.SettingsError??"无法核对影响范围，请重试。");
+            return null;
+        }
+        string affected=impact.Count==0?"当前没有需要删除的记录。":
+            $"将永久删除 {impact.First:yyyy-MM-dd} 至 {impact.Last:yyyy-MM-dd} 之间共 {impact.Count} 天的应用统计与时段。";
+        var text=$"{affected}\n\n保留 {impact.Cutoff:yyyy-MM-dd}（含）起的记录。此后每天自动清理超过 {days} 天的记录，设置和备份不变。建议先备份。\n\n确认保存所有设置并启用清理？";
+        return MessageBox.Show(this,text,"确认缩短记录保留期限",MessageBoxButton.YesNo,
+            MessageBoxImage.Warning,MessageBoxResult.No)==MessageBoxResult.Yes?impact:null;
+    }
+
     async void WriteFile(bool backup, int mode){
         string ext=backup?"db":"csv";
         var dialog=new Microsoft.Win32.SaveFileDialog{
@@ -71,7 +87,9 @@ partial class Settings {
         var banner=Pad(Cols("58 *",shield,copy),Tint,10,new Thickness(22,18,22,18));
         return Stack(Place(banner,M(0,24)),Header("存储"),
             Group(Row("\uE8B7","数据位置","查看桌面预览版的本机数据库路径",
-                Plain("查看路径",ShowPath))),
+                Plain("查看路径",ShowPath)),
+                Row("\uE823","记录保留期限","点击保存时核对清理范围，确认后按天自动清理",
+                    Choice("记录保留期限",["永久保留","最近 365 天","最近 90 天","最近 30 天"],retention,i=>retention=i))),
             Header("备份与导出"),Group(
                 Row("\uE74E","完整备份","备份统计记录和个人设置，方便换机或恢复",Plain("备份…",()=>Export(true))),
                 Row("\uE896","导出统计","按应用和日期汇总，保存为 CSV 表格",Plain("导出…",()=>Export(false)))),

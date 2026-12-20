@@ -19,6 +19,8 @@ partial class Settings {
     TextBox search=null!;
     public Settings(Snapshot snapshot, int startPage = 0, int appFilter = 0, string? editKey = null){
         initial=snapshot;
+        appliedDays=snapshot.Display.KeepDays;
+        retention=Array.IndexOf(Keep,snapshot.Display.KeepDays);
         rules=snapshot.Display with{StandbyKeys=snapshot.Allowed};
         filter=appFilter;
         ListApps();
@@ -42,7 +44,7 @@ partial class Settings {
             if(e.Key==Key.Escape){if(overlay!=null)Dismiss();else if(search.Text!="")search.Clear();e.Handled=true;return;}
             if(overlay!=null)return;
             if(Keyboard.Modifiers==ModifierKeys.Control && e.Key==Key.F){search.Focus();search.SelectAll();e.Handled=true;}
-            if(Keyboard.Modifiers==ModifierKeys.Control && e.Key>=Key.D1 && e.Key<=Key.D6){int index=(int)e.Key-(int)Key.D1;if(EnabledPages.Contains(index))Go(index);e.Handled=true;}
+            if(Keyboard.Modifiers==ModifierKeys.Control && e.Key>=Key.D1 && e.Key<=Key.D6){int index=(int)e.Key-(int)Key.D1;Go(index);e.Handled=true;}
         };
         Content=root; ShowPage();
         if(editKey!=null){
@@ -70,7 +72,6 @@ partial class Settings {
             nav.Children.Clear();var q=search.Text.Trim();match=-1;
             ph.Visibility=search.Text.Length==0?Visibility.Visible:Visibility.Hidden;
             for(int i=0;i<pages.Length;i++){
-                if(!EnabledPages.Contains(i))continue;
                 if(!(pages[i]+terms[i]).Contains(q,StringComparison.OrdinalIgnoreCase))continue;
                 if(match<0)match=i;
                 int k=i;bool on=page==i;var fg=on?accent:Ink;
@@ -102,18 +103,25 @@ partial class Settings {
         shell=Cols("245 *",Pad(aside,Side,0,M(15,20,15,16)),scroll);
         root.Children.Add(shell);scroll.ScrollToVerticalOffset(pos);
     }
-    private static readonly int[] EnabledPages=[0,1,2,3,4,5];
 
-    private DisplayOptions Options() => rules with { Layout=layout, Theme=theme, Hue=hue, CloseMode=closing,
+
+    private DisplayOptions Options() => rules with { KeepDays=Keep[retention], Layout=layout, Theme=theme, Hue=hue, CloseMode=closing,
         IdleMinutes=minutes[limit], Interval=sample+1, ExemptAudio=exempt };
 
+    int appliedDays;
     async void Save(){
         if(saving)return;
         saving=true;IsEnabled=false;
         try{
             var options=Options();
-            var result=await Bridge.Send(ActionId.SetDisplay,7000,display:options);
+            if(options.Shortens(appliedDays)){
+                var approval=await ConfirmRetention(options.KeepDays);
+                if(approval==null)return;
+                options=options with{Confirmation=approval};
+            }
+            var result=await Bridge.Send(ActionId.SetDisplay,30000,display:options);
             if(result.SettingsError!=null){Info("未能保存",result.SettingsError);return;}
+            appliedDays=options.KeepDays;
             if(available && (startup!=original.Enabled || startup && hidden!=original.Hidden)){
                 try{login.Apply(startup,hidden);}
                 catch(Exception){

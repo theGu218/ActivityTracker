@@ -36,8 +36,16 @@ public sealed partial class History
 
     public void SavePreferences(DisplayOptions display, string[] allowed)
     {
+        Flush();
         using var tx = db.BeginTransaction();
-        SaveDisplay(display with { StandbyKeys = null });
+        if (display.Shortens(LoadDisplay().KeepDays))
+        {
+            var cutoff = DateOnly.FromDateTime(DateTime.Today).AddDays(1 - display.KeepDays);
+            if (display.Confirmation != ReadImpact(cutoff))
+                throw new ArgumentException("清理范围已变化，请重新确认。");
+            Prune(cutoff);
+        }
+        SaveDisplay(display with { StandbyKeys = null, Confirmation = null });
         SaveAllowlist(allowed);
         tx.Commit();
     }

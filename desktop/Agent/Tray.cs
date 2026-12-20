@@ -16,6 +16,7 @@ internal sealed class Tray : ApplicationContext
     private readonly ToolStripMenuItem toggle = new();
     private readonly System.Windows.Forms.Timer pulse = new() { Interval = 1000 };
     private readonly CancellationTokenSource stop = new();
+    private DateOnly maintained;
     private long flushed = Environment.TickCount64;
     private bool paused, saveFailed, quitting, disposed;
     private Process? panel;
@@ -40,6 +41,7 @@ internal sealed class Tray : ApplicationContext
         menu.Items.Add(toggle);
         toggle.Click += (_, _) => Handle(paused ? ActionId.Resume : ActionId.Pause);
         menu.Items.Add("保存并退出", null, (_, _) => Handle(ActionId.Exit));
+        if (display.KeepDays > 0) Save();
         pulse.Tick += (_, _) => SampleNow();
         SampleNow();
         icon.Visible = true;
@@ -124,7 +126,17 @@ internal sealed class Tray : ApplicationContext
     private void Save()
     {
         flushed = Environment.TickCount64;
-        try { history.Flush(); saveFailed = false; }
+        try
+        {
+            history.Flush();
+            var today = DateOnly.FromDateTime(DateTime.Today);
+            if (maintained != today)
+            {
+                history.Maintain(display.KeepDays, today);
+                maintained = today;
+            }
+            saveFailed = false;
+        }
         catch (SqliteException)
         {
             saveFailed = true;
@@ -148,7 +160,7 @@ internal sealed class Tray : ApplicationContext
                 if (changed) SampleNow();
                 history.SavePreferences(options, next);
                 allowed = next;
-                display = options with { StandbyKeys = null };
+                display = options with { StandbyKeys = null, Confirmation = null };
                 rules = new(display, allowed);
                 if (changeRules)
                 {
@@ -197,6 +209,11 @@ internal sealed class Tray : ApplicationContext
             DatabasePath = action is ActionId.Catalog or ActionId.Flush ? history.FilePath : "",
             AudioStatus = audio.Read().State, SettingsError = error
         };
+        if (action == ActionId.Inspect && options is { KeepDays: > 0 })
+        {
+            try { return snapshot with { Impact = history.Inspect(options.KeepDays, DateOnly.FromDateTime(DateTime.Today)) }; }
+            catch (SqliteException) { return snapshot with { SettingsError = "无法核对清理范围，设置未更改。" }; }
+        }
         if (action == ActionId.Catalog)
         {
             try { return snapshot with { KnownApps = history.Catalog() }; }
