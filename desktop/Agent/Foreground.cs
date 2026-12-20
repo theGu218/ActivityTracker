@@ -18,15 +18,7 @@ public static class Foreground
     private static extern bool QueryFullProcessImageName(SafeProcessHandle handle, uint flags,
         [Out] char[] path, ref int size);
 
-    public static string? Group(string exe) => exe.ToLowerInvariant() switch
-    {
-        "" or "lockapp.exe" or "logonui.exe" => null,
-        "mumunxmain.exe" or "mumuplayer.exe" or "nemuplayer.exe" or "mumuplayerglobal.exe" => "mumu",
-        "steam.exe" or "steamwebhelper.exe" => "steam",
-        "wechat.exe" or "weixin.exe" or "wechatappex.exe" => "wechat",
-        "qq.exe" or "qqnt.exe" => "qq",
-        var name => name
-    };
+    public static string? Group(string exe) => Standby.Group(exe);
 
     public static Sample Read()
     {
@@ -43,6 +35,11 @@ public static class Foreground
         CloseDesktop(desktop);
         var window = GetForegroundWindow();
         if (window == 0 || GetWindowThreadProcessId(window, out uint pid) == 0) return null;
+        return ProcessGroup(pid);
+    }
+
+    internal static string? ProcessGroup(uint pid)
+    {
         using var handle = OpenProcess(0x1000, false, pid); // PROCESS_QUERY_LIMITED_INFORMATION
         if (handle.IsInvalid) return null;
         char[] path = new char[1024];

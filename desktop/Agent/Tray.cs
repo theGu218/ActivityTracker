@@ -7,6 +7,9 @@ internal sealed class Tray : ApplicationContext
 {
     private readonly History history;
     private readonly FocusClock clock;
+    private readonly AudioMonitor audio = new();
+    private string[] allowed;
+    private DisplayOptions display;
     private readonly NotifyIcon icon = new();
     private readonly ContextMenuStrip menu = new();
     private readonly ToolStripMenuItem toggle = new();
@@ -21,8 +24,11 @@ internal sealed class Tray : ApplicationContext
     {
         this.silent = silent;
         this.history = history;
+        allowed = history.LoadAllowlist();
+        display = history.LoadDisplay();
         clock = new(history.Read);
         clock.Recorded += history.Add;
+        clock.Accompanied += history.AddBackground;
         icon.Icon = TrayArt.Make();
         icon.ContextMenuStrip = menu;
         icon.DoubleClick += (_, _) => OpenPanel();
@@ -78,7 +84,12 @@ internal sealed class Tray : ApplicationContext
         {
             try
             {
-                clock.Observe(DateTime.Now, tick, paused ? default : Foreground.Read());
+                var sample = paused ? default : Foreground.Read() with
+                {
+                    Audio = audio.Read().Apps,
+                    Standby = RunningApps.Read(allowed)
+                };
+                clock.Observe(DateTime.Now, tick, sample);
                 if (paused) clock.Reset();
             }
             catch (SqliteException) { clock.Reset(); saveFailed = true; }
@@ -102,8 +113,25 @@ internal sealed class Tray : ApplicationContext
         }
     }
 
-    private Snapshot Handle(ActionId action)
+    private Snapshot Handle(ActionId action, string[]? names = null, Period? range = null,
+        DisplayOptions? options = null)
     {
+        string? error = null;
+        if (action == ActionId.SetDisplay && options != null && !quitting)
+        {
+            try { history.SaveDisplay(options); display = options; }
+            catch (SqliteException) { error = "无法保存显示设置，请重试。"; }
+        }
+        if (action == ActionId.SetAllowlist && names != null && !quitting)
+        {
+            try
+            {
+                history.SaveAllowlist(names);
+                allowed = names;
+                SampleNow();
+            }
+            catch (SqliteException) { error = "保存失败，请检查磁盘空间并重试。"; }
+        }
         if (action == ActionId.Show) OpenPanel();
         if (action is ActionId.Pause or ActionId.Exit && !quitting)
         {
@@ -121,7 +149,15 @@ internal sealed class Tray : ApplicationContext
         toggle.Text = paused ? "继续记录" : "暂停记录";
         var day = clock.Today;
         int window = panel is { HasExited: false } ? panel.Id : 0;
-        return new(Environment.ProcessId, window, paused, saveFailed, day.Awake, day.Focus, day.Spans.ToArray());
+        var snapshot = new Snapshot(Environment.ProcessId, window, paused, saveFailed, day.Awake, day.Focus,
+            range == null ? day.Spans.ToArray() : [])
+        {
+            Background = range == null ? day.Background.ToArray() : [], Allowed = allowed, Display = display,
+            AudioStatus = audio.Read().State, SettingsError = error
+        };
+        if (range == null) return snapshot;
+        try { return history.Report(snapshot, range, day); }
+        catch (SqliteException) { return snapshot with { SettingsError = "历史记录暂不可用，请刷新重试。" }; }
     }
 
     protected override void Dispose(bool disposing)
@@ -132,6 +168,7 @@ internal sealed class Tray : ApplicationContext
             Application.Idle -= Start;
             stop.Cancel();
             pulse.Dispose();
+            audio.Dispose();
             panel?.Dispose();
             icon.Icon?.Dispose();
             icon.Dispose();

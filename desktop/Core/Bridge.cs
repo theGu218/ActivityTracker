@@ -4,10 +4,35 @@ using System.Text.Json;
 
 namespace ActivityTracker;
 
-public enum ActionId : byte { Read, Pause, Resume, Show, Exit }
+public enum ActionId : byte { Read, Pause, Resume, Show, Exit, SetAllowlist, Report, SetDisplay }
+
+public record Period(DateOnly First, DateOnly Last);
+public record DailyFocus(DateOnly Day, long Focus);
+public record AppTotal(string Key, long Focus, long Audio, long Standby);
+public record AppLabel(string Name, string Category);
+public record DisplayOptions
+{
+    public int Layout { get; init; }
+    public int Theme { get; init; }
+    public Dictionary<string, AppLabel> Labels { get; init; } = [];
+
+    public bool Valid() => Layout is >= 0 and <= 2 && Theme is >= 0 and <= 2 &&
+        Labels is { Count: <= 256 } && Labels.All(x => x.Key.Length is > 0 and <= 260 &&
+            x.Value is { Name.Length: <= 60, Category.Length: <= 24 });
+}
 
 public record Snapshot(int Agent, int Window, bool Paused, bool SaveFailed, long Awake,
-    long Focus, FocusSpan[] Spans);
+    long Focus, FocusSpan[] Spans)
+{
+    public BackgroundSpan[] Background { get; init; } = [];
+    public string[] Allowed { get; init; } = [];
+    public string AudioStatus { get; init; } = "初始化中";
+    public string? SettingsError { get; init; }
+    public DisplayOptions Display { get; init; } = new();
+    public Period? Range { get; init; }
+    public DailyFocus[] Trend { get; init; } = [];
+    public AppTotal[] Totals { get; init; } = [];
+}
 
 public static class Bridge
 {
@@ -16,18 +41,34 @@ public static class Bridge
     public static readonly string Name = $"ActivityTracker.Preview.{WindowsIdentity.GetCurrent().User}.{CheckId:N}";
     private const PipeOptions Options = PipeOptions.Asynchronous | PipeOptions.CurrentUserOnly;
 
-    public static async Task<Snapshot> Send(ActionId action, int timeout = 4000)
+    public static async Task<Snapshot> Send(ActionId action, int timeout = 4000, string[]? allowed = null,
+        Period? range = null, DisplayOptions? display = null)
     {
+        var payload = action switch
+        {
+            ActionId.SetAllowlist => JsonSerializer.SerializeToUtf8Bytes(Standby.Normalize(allowed ?? throw new ArgumentNullException(nameof(allowed)))),
+            ActionId.Report => JsonSerializer.SerializeToUtf8Bytes(range),
+            ActionId.SetDisplay => JsonSerializer.SerializeToUtf8Bytes(display),
+            _ => null
+        };
+        if (payload?.Length > MaxSize(action)) throw new InvalidDataException("设置过长");
         using var limit = new CancellationTokenSource(timeout);
         using var pipe = new NamedPipeClientStream(".", Name, PipeDirection.InOut, Options);
         await pipe.ConnectAsync(timeout, limit.Token);
         await pipe.WriteAsync(new byte[] { (byte)action }, limit.Token);
+        if (payload != null)
+        {
+            await pipe.WriteAsync(BitConverter.GetBytes(payload.Length), limit.Token);
+            await pipe.WriteAsync(payload, limit.Token);
+        }
         return await JsonSerializer.DeserializeAsync<Snapshot>(pipe, cancellationToken: limit.Token)
             ?? throw new InvalidDataException();
     }
 
+    private static int MaxSize(ActionId action) => action == ActionId.SetDisplay ? 600000 : 65536;
+
     // 在托盘消息线程上继续执行，采样、读快照和暂停不会并发写入。
-    public static async Task Serve(Func<ActionId, Snapshot> handle, CancellationToken stop)
+    public static async Task Serve(Func<ActionId, string[]?, Period?, DisplayOptions?, Snapshot> handle, CancellationToken stop)
     {
         while (!stop.IsCancellationRequested)
         {
@@ -40,7 +81,40 @@ public static class Bridge
                 limit.CancelAfter(3000);
                 var command = new byte[1];
                 await pipe.ReadExactlyAsync(command, limit.Token);
-                var reply = handle((ActionId)command[0]);
+                var action = (ActionId)command[0];
+                string[]? allowed = null;
+                Period? range = null;
+                DisplayOptions? display = null;
+                if (action is ActionId.SetAllowlist or ActionId.Report or ActionId.SetDisplay)
+                {
+                    byte[] size = new byte[4];
+                    await pipe.ReadExactlyAsync(size, limit.Token);
+                    int length = BitConverter.ToInt32(size);
+                    if (length < 2 || length > MaxSize(action)) continue;
+                    byte[] json = new byte[length];
+                    await pipe.ReadExactlyAsync(json, limit.Token);
+                    try
+                    {
+                        if (action == ActionId.Report)
+                        {
+                            range = JsonSerializer.Deserialize<Period>(json);
+                            if (range == null || range.First > range.Last || range.Last > DateOnly.FromDateTime(DateTime.Today)) continue;
+                        }
+                        else if (action == ActionId.SetDisplay)
+                        {
+                            display = JsonSerializer.Deserialize<DisplayOptions>(json);
+                            if (display == null || !display.Valid()) continue;
+                        }
+                        else
+                        {
+                            var names = JsonSerializer.Deserialize<string[]>(json);
+                            if (names == null) continue;
+                            allowed = Standby.Normalize(names);
+                        }
+                    }
+                    catch (Exception ex) when (ex is JsonException or ArgumentException) { continue; }
+                }
+                var reply = handle(action, allowed, range, display);
                 await JsonSerializer.SerializeAsync(pipe, reply, cancellationToken: limit.Token);
             }
             catch (IOException) { /* 窗口在读取前关闭 */ }

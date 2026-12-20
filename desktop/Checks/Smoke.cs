@@ -24,6 +24,14 @@ static class Smoke
             await Bridge.Send(ActionId.Resume);
             await Task.Delay(1300);
             Require((await Bridge.Send(ActionId.Read)).Awake > still.Awake, "恢复后继续统计");
+            var configured = await Bridge.Send(ActionId.SetAllowlist, allowed: ["Checks.exe"]);
+            Require(configured.Allowed.SequenceEqual(["checks.exe"]), "通过管道更新挂机名单");
+            await Task.Delay(3300);
+            var live = await Bridge.Send(ActionId.Read);
+            Require(live.Background.Any(s => s.App == "checks.exe" && !s.Audio && s.Duration > 0),
+                    "后台采集真实测试进程并通过快照返回独立时段");
+            var cleared = await Bridge.Send(ActionId.SetAllowlist, allowed: []);
+            Require(cleared.Allowed.Length == 0, "清空名单无需重启");
             if (ui)
             {
                 using var open = Launch("");

@@ -1,103 +1,109 @@
-using System.Globalization;
 using System.Windows;
-using System.Windows.Controls;
 using System.Windows.Media;
-using System.Windows.Shapes;
 
 namespace ActivityTracker;
 
-public record Row(string App, long Duration, FocusSpan[] Spans);
-
-public sealed class Overview(Snapshot snapshot)
+internal partial class Board
 {
-    public string Date => DateTime.Now.ToString("yyyy 年 M 月 d 日    dddd", CultureInfo.GetCultureInfo("zh-CN"));
-    public string Focus => Duration(snapshot.Focus);
-    public string Awake => Duration(snapshot.Awake);
-    public string Idle => Duration(snapshot.Awake - snapshot.Focus);
-    public string Count => $"{Rows.Length} 个应用   ·   按专注时长排序";
-    public Row[] Rows { get; } = snapshot.Spans.GroupBy(s => s.App)
-        .Select(group => new Row(Label(group.Key), group.Sum(s => s.Duration), group.ToArray()))
-        .OrderByDescending(r => r.Duration).ToArray();
-
-    public static string Duration(long ms) => TimeSpan.FromMilliseconds(ms).ToString(@"hh\:mm\:ss");
-
-    private static string Label(string app) => app switch
+    public static (long Start, long End) Bounds(Overview report)
     {
-        "code.exe" => "Visual Studio Code", "chrome.exe" => "Google Chrome",
-        "msedge.exe" => "Microsoft Edge", "cloudmusic.exe" => "网易云音乐",
-        "explorer.exe" => "文件资源管理器", "wechat" => "微信", "qq" => "QQ",
-        "steam" => "Steam", "mumu" => "MuMu 模拟器", "notepad.exe" => "记事本",
-        "activitytracker.panel.exe" => "ActivityTracker",
-        _ => app.EndsWith(".exe") ? app[..^4] : app
-    };
-}
-
-public sealed class Timeline : Canvas
-{
-    private static readonly Brush[] Colors = [Brush("#008879"), Brush("#4C6DC4"), Brush("#9761B5"),
-        Brush("#C37825"), Brush("#367B98"), Brush("#C0546E")];
-    private static readonly Brush Track = Brush("#F0F4F5"), Muted = Brush("#536D76");
-    private Overview? data;
-
-    public Timeline() => SizeChanged += (_, _) => Draw();
-
-    public void Update(Overview overview)
-    {
-        data = overview;
-        Height = data.Rows.Length * 50 + 30;
-        Draw();
+        var bars = report.Rows.Concat(report.Companions).SelectMany(r => r.Spans).ToArray();
+        if (bars.Length == 0) return (0, 60000);
+        long first = bars.Min(x => x.Start);
+        long last = bars.Max(x => x.Start + x.Duration);
+        long step = new long[] { 60000, 300000, 900000, 1800000, 3600000, 7200000 }
+            .FirstOrDefault(s => last - first <= s * 6, 14400000);
+        long origin = new DateTimeOffset(report.Range.First.ToDateTime(TimeOnly.MinValue)).ToUnixTimeMilliseconds();
+        long left = origin + (first - origin) / step * step;
+        long right = left + Math.Max(1, (last - left + step - 1) / step) * step;
+        return (left, right);
     }
 
-    private static Brush Brush(string color) => (Brush)new BrushConverter().ConvertFromString(color)!;
+    private static string Clock(long timestamp, bool seconds = true) =>
+        DateTimeOffset.FromUnixTimeMilliseconds(timestamp).ToLocalTime().ToString(seconds ? "HH:mm:ss" : "HH:mm");
 
-    private void Put(UIElement item, double x, double y)
+    private void DrawTimeline()
     {
-        SetLeft(item, x);
-        SetTop(item, y);
-        Children.Add(item);
-    }
-
-    private void Draw()
-    {
-        Children.Clear();
-        if (data == null || data.Rows.Length == 0 || ActualWidth < 360) return;
-        const int left = 164;
-        double width = ActualWidth - left - 96;
-        var spans = data.Rows.SelectMany(r => r.Spans);
-        long start = spans.Min(s => s.Start);
-        long end = spans.Max(s => s.Start + s.Duration);
-        long step = new long[] { 60_000, 300_000, 900_000, 1800_000, 3600_000, 7200_000, 14400_000, 21600_000 }
-            .FirstOrDefault(x => (end - start) / (double)x <= Math.Max(3, width / 98), 28800_000);
-        long origin = new DateTimeOffset(DateTime.Today).ToUnixTimeMilliseconds();
-        start = origin + (start - origin) / step * step;
-        end = start + Math.Max(1, (end - start + step - 1) / step) * step;
-        var scale = width / (end - start);
-        for (long tick = start; tick <= end; tick += step)
+        string[] labels = ["专注时长", "闲置时长", "记录总时长"];
+        string[] times = [model.Focus, model.Idle, model.Awake];
+        for (int i = 0; i < 3; i++)
         {
-            Put(new TextBlock { Text = Time(tick, "HH:mm"), Foreground = Muted, FontSize = 12,
-                Width = 46, TextAlignment = TextAlignment.Center }, left + (tick - start) * scale - 23, 3);
+            int x = 8 + 228 * i;
+            T(labels[i], x, 22, 14, Hint);
+            var number = T(times[i], x - 1, 65, times[i].Length > 8 ? 27 : 35, i == 0 ? Accent : Text, 600, Digit);
+            if (number.DesiredSize.Width > 202) number.FontSize *= 202 / number.DesiredSize.Width;
+            if (i < 2) Line(x + 199, 19, x + 199, 82);
         }
-        for (int i = 0; i < data.Rows.Length; i++)
+        T("专注占比", 706, 22, 14, Hint);
+        Right(model.Data.Awake > 0 ? $"{model.Ratio:P0}" : "—", 910, 20, 20, Accent, 650, Digit);
+        for (int i = 0; i < 36; i++)
+            Box(706 + i * 5.7, 46, 3.8, 37, i < Math.Round(36 * model.Ratio) ? Accent : Rule, 1.9);
+        Line(8, 112, W - 10, 112);
+        T(model.Single ? "活动时间轴" : "应用用时排行", 8, 150, 20, Text, 650, CN);
+        Right(model.Single ? "悬停查看时段" : "按时长排序，选择单天可查看时间轴", W-10, 150, 13, Hint);
+        const double left = 237, width = 556;
+        var (first, last) = Bounds(model);
+        long span = Math.Max(1000, (last - first) >> zoom);
+        long start = Math.Clamp((center ?? (last - span / 2)) - span / 2, first, last - span);
+        long end = start + span;
+        if (model.Single && !model.IsEmpty)
         {
-            var row = data.Rows[i];
-            double y = 42 + i * 50;
-            var color = Colors[i % Colors.Length];
-            Put(new Ellipse { Fill = color, Width = 9, Height = 9 }, 0, y + 6);
-            Put(new TextBlock { Text = row.App, Width = left - 32, ToolTip = row.App,
-                TextTrimming = TextTrimming.CharacterEllipsis }, 18, y);
-            Put(new TextBlock { Text = Overview.Duration(row.Duration), FontWeight = FontWeights.SemiBold,
-                Width = 78, TextAlignment = TextAlignment.Right }, left + width + 10, y);
-            Put(new Rectangle { Width = width, Height = 18, RadiusX = 4, RadiusY = 4, Fill = Track }, left, y + 2);
-            foreach (var span in row.Spans)
+            int ticks = span % 3600000 == 0 && span <= 21600000 ? (int)(span / 3600000) : 4;
+            for (int i = 0; i <= ticks; i++)
             {
-                var bar = new Rectangle { Width = Math.Max(2, span.Duration * scale), Height = 18,
-                    RadiusX = 4, RadiusY = 4, Fill = color,
-                    ToolTip = $"{row.App}    {Time(span.Start)} – {Time(span.Start + span.Duration)}    {Overview.Duration(span.Duration)}" };
-                Put(bar, left + (span.Start - start) * scale, y + 2);
+                double x = left + width * i / ticks;
+                Mid(Clock(start + span * i / ticks, span < 600000), x, 204, 13, Hint, 500);
+                Line(x, 223, x, 335 + 48 * (model.Rows.Length + model.Companions.Length), Rule, 1, true);
+            }
+        }
+        Right("时长", W-10, 204, 13, Hint);
+        double y = 204;
+        Section("前台专注", model.Rows, "此时间段暂无专注记录");
+        Line(8, y - 17, W - 10, y - 17);
+        y += 15;
+        Section("后台伴随", model.Companions, "后台播放音乐或将应用加入挂机名单后，时段会显示在这里。");
+        Height = y + 62;
+        Box(8, y, W - 18, 46, Wash, 8);
+        I("\uE946", 30, y + 23);
+        T("后台可与专注同时发生，单独计时", 51, y + 23, 13, Hint);
+        Right($"音频  {model.Audio}      挂机  {model.StandbyTime}", W - 30, y + 23, 14, Text, 550);
+
+        void Section(string title, Row[] rows, string empty)
+        {
+            T(title, 8, y, 15, Text, 650, CN);
+            y += 44;
+            if (rows.Length == 0)
+            {
+                T(empty, 8, y, 14, Hint);
+                y += 48;
+            }
+            foreach (var row in rows)
+            {
+                AppName(row, 46, y, row.Audio.HasValue ? 113 : 167);
+                string color = ColorFor(row);
+                if (row.Audio.HasValue)
+                    Mid(row.Audio.Value ? "音频" : "挂机", 184, y, 12, color, 600);
+                Right(Overview.Duration(row.Duration), W-10, y, 15, Text, 600, Digit);
+                Box(left, y-11, width, 22, Soft, 5);
+                if (!model.Single)
+                {
+                    double ratio = Math.Clamp((double)row.Duration / Math.Max(1, model.Data.Awake), 0, 1);
+                    Tip(Box(left,y-11,Math.Max(2,width*ratio),22,color,5), $"占记录时间的 {ratio:P1}");
+                }
+                else
+                {
+                    foreach (var bar in row.Spans)
+                    {
+                        long a = Math.Max(start, bar.Start), b = Math.Min(end, bar.Start + bar.Duration);
+                        if (b <= a) continue;
+                        double x = Math.Min(width-2, width*(a-start)/span);
+                        double size = Math.Min(width-x, Math.Max(2, width*(b-a)/span));
+                        Tip(Box(left+x, y-11, size, 22, color, 4),
+                            $"{row.App}    {Clock(bar.Start)} – {Clock(bar.Start+bar.Duration)}    {Overview.Duration(bar.Duration)}");
+                    }
+                }
+                y += 48;
             }
         }
     }
-
-    private static string Time(long ms, string format = "HH:mm:ss") =>
-        DateTimeOffset.FromUnixTimeMilliseconds(ms).ToLocalTime().ToString(format);
 }
