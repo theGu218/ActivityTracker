@@ -5,7 +5,7 @@ static class Smoke
 {
     public static async Task Run(string exe, bool ui)
     {
-        Environment.SetEnvironmentVariable("ACTIVITYTRACKER_CHECK", Guid.NewGuid().ToString("N"));
+        Require(Bridge.CheckId != Guid.Empty, "隔离实例使用独立管道和内存数据库");
         Process Launch(string flags) => Process.Start(new ProcessStartInfo(exe, flags)
             { UseShellExecute = false })!;
         using var agent = Launch("--service");

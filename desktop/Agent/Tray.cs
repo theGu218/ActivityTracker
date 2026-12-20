@@ -10,11 +10,14 @@ internal sealed class Tray : ApplicationContext
     private readonly AudioMonitor audio = new();
     private string[] allowed;
     private DisplayOptions display;
+    private AppRules rules;
+    private readonly EventWaitHandle settingsSignal = new(false, EventResetMode.AutoReset, Bridge.Name + ".Settings");
     private readonly NotifyIcon icon = new();
     private readonly ContextMenuStrip menu = new();
     private readonly ToolStripMenuItem toggle = new();
     private readonly System.Windows.Forms.Timer pulse = new() { Interval = 1000 };
     private readonly CancellationTokenSource stop = new();
+    private DateOnly maintained;
     private long flushed = Environment.TickCount64;
     private bool paused, saveFailed, quitting, disposed;
     private Process? panel;
@@ -26,16 +29,25 @@ internal sealed class Tray : ApplicationContext
         this.history = history;
         allowed = history.LoadAllowlist();
         display = history.LoadDisplay();
+        rules = new(display, allowed);
         clock = new(history.Read);
+        ConfigureTiming();
+        Microsoft.Win32.SystemEvents.PowerModeChanged += PowerChanged;
         clock.Recorded += history.Add;
         clock.Accompanied += history.AddBackground;
         icon.Icon = TrayArt.Make();
         icon.ContextMenuStrip = menu;
         icon.DoubleClick += (_, _) => OpenPanel();
         menu.Items.Add("查看今日专注", null, (_, _) => OpenPanel());
+        menu.Items.Add("设置", null, (_, _) =>
+        {
+            settingsSignal.Set();
+            OpenPanel();
+        });
         menu.Items.Add(toggle);
         toggle.Click += (_, _) => Handle(paused ? ActionId.Resume : ActionId.Pause);
         menu.Items.Add("保存并退出", null, (_, _) => Handle(ActionId.Exit));
+        if (display.KeepDays > 0) Save();
         pulse.Tick += (_, _) => SampleNow();
         SampleNow();
         icon.Visible = true;
@@ -77,8 +89,23 @@ internal sealed class Tray : ApplicationContext
         }
     }
 
+    private int powerTransition;
+
+    private void PowerChanged(object sender, Microsoft.Win32.PowerModeChangedEventArgs e)
+    {
+        if (e.Mode != Microsoft.Win32.PowerModes.StatusChange)
+            Interlocked.Exchange(ref powerTransition, 1);
+    }
+
+    private void ConfigureTiming()
+    {
+        pulse.Interval = display.Interval * 1000;
+        clock.Configure(display);
+    }
+
     private void SampleNow()
     {
+        if (Interlocked.Exchange(ref powerTransition, 0) != 0) clock.Reset();
         long tick = Environment.TickCount64;
         if (!paused || clock.Today.Date != DateOnly.FromDateTime(DateTime.Now))
         {
@@ -87,9 +114,9 @@ internal sealed class Tray : ApplicationContext
                 var sample = paused ? default : Foreground.Read() with
                 {
                     Audio = audio.Read().Apps,
-                    Standby = RunningApps.Read(allowed)
+                    Standby = RunningApps.Read(rules.Watch)
                 };
-                clock.Observe(DateTime.Now, tick, sample);
+                clock.Observe(DateTime.Now, tick, rules.Apply(sample));
                 if (paused) clock.Reset();
             }
             catch (SqliteException) { clock.Reset(); saveFailed = true; }
@@ -105,7 +132,17 @@ internal sealed class Tray : ApplicationContext
     private void Save()
     {
         flushed = Environment.TickCount64;
-        try { history.Flush(); saveFailed = false; }
+        try
+        {
+            history.Flush();
+            var today = DateOnly.FromDateTime(DateTime.Today);
+            if (maintained != today)
+            {
+                history.Maintain(display.KeepDays, today);
+                maintained = today;
+            }
+            saveFailed = false;
+        }
         catch (SqliteException)
         {
             saveFailed = true;
@@ -119,8 +156,27 @@ internal sealed class Tray : ApplicationContext
         string? error = null;
         if (action == ActionId.SetDisplay && options != null && !quitting)
         {
-            try { history.SaveDisplay(options); display = options; }
-            catch (SqliteException) { error = "无法保存显示设置，请重试。"; }
+            try
+            {
+                var next = options.StandbyKeys == null ? allowed : Standby.Normalize(options.StandbyKeys);
+                bool changeRules = !next.SequenceEqual(allowed) || !display.Aliases.SequenceEqual(options.Aliases) ||
+                    !display.Excluded.SequenceEqual(options.Excluded);
+                bool changed = changeRules || display.Interval != options.Interval || display.IdleMinutes != options.IdleMinutes ||
+                    display.ExemptAudio != options.ExemptAudio;
+                if (changed) SampleNow();
+                history.SavePreferences(options, next);
+                allowed = next;
+                display = options with { StandbyKeys = null, Confirmation = null };
+                rules = new(display, allowed);
+                if (changeRules)
+                {
+                    clock.Reset();
+                    SampleNow();
+                }
+                if (changed) ConfigureTiming();
+            }
+            catch (SqliteException) { error = "无法保存设置，请重试。"; }
+            catch (ArgumentException ex) { error = ex.Message; }
         }
         if (action == ActionId.SetAllowlist && names != null && !quitting)
         {
@@ -128,10 +184,12 @@ internal sealed class Tray : ApplicationContext
             {
                 history.SaveAllowlist(names);
                 allowed = names;
+                rules = new(display, allowed);
                 SampleNow();
             }
             catch (SqliteException) { error = "保存失败，请检查磁盘空间并重试。"; }
         }
+        if (action == ActionId.Flush) Save();
         if (action == ActionId.Show) OpenPanel();
         if (action is ActionId.Pause or ActionId.Exit && !quitting)
         {
@@ -140,6 +198,7 @@ internal sealed class Tray : ApplicationContext
             paused = true;
             Save();
             quitting = action == ActionId.Exit && !saveFailed;
+            if (quitting) pulse.Interval = 200;
         }
         else if (action == ActionId.Resume && paused && !quitting)
         {
@@ -153,8 +212,19 @@ internal sealed class Tray : ApplicationContext
             range == null ? day.Spans.ToArray() : [])
         {
             Background = range == null ? day.Background.ToArray() : [], Allowed = allowed, Display = display,
+            DatabasePath = action is ActionId.Catalog or ActionId.Flush ? history.FilePath : "",
             AudioStatus = audio.Read().State, SettingsError = error
         };
+        if (action == ActionId.Inspect && options is { KeepDays: > 0 })
+        {
+            try { return snapshot with { Impact = history.Inspect(options.KeepDays, DateOnly.FromDateTime(DateTime.Today)) }; }
+            catch (SqliteException) { return snapshot with { SettingsError = "无法核对清理范围，设置未更改。" }; }
+        }
+        if (action == ActionId.Catalog)
+        {
+            try { return snapshot with { KnownApps = history.Catalog() }; }
+            catch (SqliteException) { return snapshot with { SettingsError = "应用列表暂不可用。" }; }
+        }
         if (range == null) return snapshot;
         try { return history.Report(snapshot, range, day); }
         catch (SqliteException) { return snapshot with { SettingsError = "历史记录暂不可用，请刷新重试。" }; }
@@ -165,11 +235,13 @@ internal sealed class Tray : ApplicationContext
         if (disposing && !disposed)
         {
             disposed = true;
+            Microsoft.Win32.SystemEvents.PowerModeChanged -= PowerChanged;
             Application.Idle -= Start;
             stop.Cancel();
             pulse.Dispose();
             audio.Dispose();
             panel?.Dispose();
+            settingsSignal.Dispose();
             icon.Icon?.Dispose();
             icon.Dispose();
             menu.Dispose();

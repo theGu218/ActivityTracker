@@ -18,7 +18,7 @@ public partial class Dashboard : Window
     private int failures, period, zoom;
     private long? center;
     private Period? custom;
-    private (int, bool)? navigation;
+    private (int, bool, int)? navigation;
     private bool dark;
     private static DateOnly Now => DateOnly.FromDateTime(DateTime.Today);
 
@@ -28,12 +28,32 @@ public partial class Dashboard : Window
         ShowActivated = Bridge.CheckId == Guid.Empty;
         Toggle.IsEnabled = Theme.IsEnabled = false;
         Palette(0, false);
-        Loaded += async (_, _) => { timer.Start(); await Refresh(); };
+        var signal = new EventWaitHandle(false, EventResetMode.AutoReset, Bridge.Name + ".Settings");
+        RegisteredWaitHandle? subscription = null;
+        Loaded += async (_, _) =>
+        {
+            timer.Start();
+            await Refresh();
+            if (!IsLoaded) return;
+            subscription = ThreadPool.RegisterWaitForSingleObject(signal, (_, _) =>
+            {
+                Dispatcher.InvokeAsync(() =>
+                {
+                    if (IsLoaded && !editing && !exiting) OpenSettings();
+                });
+            }, null, Timeout.Infinite, false);
+        };
         timer.Tick += async (_, _) =>
         {
-            if (IsEnabled && requests.CurrentCount > 0) await Refresh();
+            if (IsEnabled && !editing && !exiting && requests.CurrentCount > 0) await Refresh();
         };
-        Closed += (_, _) => timer.Stop();
+        Closing += OnClosing;
+        Closed += (_, _) =>
+        {
+            timer.Stop();
+            subscription?.Unregister(null);
+            signal.Dispose();
+        };
         PreviewKeyDown += (_, e) =>
         {
             int index = (int)e.Key - (int)Key.D1;
@@ -41,6 +61,37 @@ public partial class Dashboard : Window
             e.Handled = true;
             ChooseLayout(index);
         };
+    }
+
+    private bool exiting, exitConfirmed;
+
+    private async void OnClosing(object? sender, System.ComponentModel.CancelEventArgs e)
+    {
+        if (exitConfirmed || failures >= 2 || model == null || Bridge.CheckId != Guid.Empty) return;
+        if (exiting) { e.Cancel = true; return; }
+        int mode = model.Data.Display.CloseMode;
+        if (mode == 0) return;
+        if (mode == 1)
+        {
+            var choice = MessageBox.Show(this, "是否继续在托盘记录？选择“否”将保存并退出。",
+                Title, MessageBoxButton.YesNoCancel, MessageBoxImage.Question);
+            if (choice == MessageBoxResult.Yes) return;
+            if (choice == MessageBoxResult.Cancel) { e.Cancel = true; return; }
+        }
+        e.Cancel = true;
+        exiting = true;
+        timer.Stop();
+        await Task.Yield();
+        try
+        {
+            var response = await Bridge.Send(ActionId.Exit, 8000);
+            if (response.SaveFailed) MessageBox.Show(this, "保存失败，已暂停记录，请检查磁盘后重试。", Title);
+            else { exitConfirmed = true; Close(); }
+        }
+        catch (Exception ex) when (ex is IOException or TimeoutException or OperationCanceledException
+            or UnauthorizedAccessException or System.Text.Json.JsonException)
+        { MessageBox.Show(this, "无法确认后台是否已保存退出，请检查托盘。", Title); }
+        finally { exiting = false; if (!exitConfirmed) timer.Start(); }
     }
 
     private Period SelectedRange()
@@ -106,17 +157,8 @@ public partial class Dashboard : Window
         RenderBoard();
     }
 
-    private async void EditList()
-    {
-        if (model != null && new AllowlistEditor(model.Data.Allowed) { Owner = this }.ShowDialog() == true)
-            await Refresh();
-    }
-
-    private async void EditApp(string? key = null)
-    {
-        if (model != null && Editors.Label(this, model, key) is { } options)
-            await Refresh(ActionId.SetDisplay, options);
-    }
+    private void EditList() => OpenSettings(3, 1);
+    private void EditApp(string? key = null) => OpenSettings(3, 0, key);
 
     private async void ChooseLayout(int index)
     {
@@ -182,9 +224,9 @@ public partial class Dashboard : Window
         var display = snapshot.Display;
         int layout = Math.Min(display.Layout, LayoutNames.Length - 1);
         dark = display.Theme == 2 || (display.Theme == 0 && SystemDark());
-        if (navigation != (layout, dark)) Palette(layout, dark);
+        if (navigation != (layout, dark, display.Hue)) Palette(layout, dark, display.Hue);
         timer.Interval = TimeSpan.FromSeconds(next.Single && next.Range.Last == Now ? 3 : 15);
-        Toggle.IsEnabled = Theme.IsEnabled = true;
+        SettingsButton.IsEnabled = Toggle.IsEnabled = Theme.IsEnabled = true;
         Toggle.Content = snapshot.Paused ? "继续记录" : "暂停记录";
         Theme.Content = "主题 · " + Themes[display.Theme];
         Status.Text = snapshot.SaveFailed ? "保存失败，等待重试" : snapshot.Paused ? "已暂停" : "正在记录";
@@ -213,7 +255,29 @@ public partial class Dashboard : Window
         Host.Child = new Board(model, dark, EditApp, SelectDay, zoom, center);
     }
 
-    private static bool SystemDark()
+    private void OnSettings(object sender, RoutedEventArgs args) => OpenSettings();
+    private bool editing;
+
+    private async void OpenSettings(int page = 0, int filter = 0, string? key = null)
+    {
+        if (model == null || !IsEnabled || editing) return;
+        editing = true;
+        timer.Stop();
+        try
+        {
+            var snapshot = await Bridge.Send(ActionId.Catalog, 7000);
+            if (!IsLoaded) return;
+            if (snapshot.SettingsError != null) { MessageBox.Show(this, snapshot.SettingsError, Title); return; }
+            new Settings(snapshot, page, filter, key) { Owner = this }.ShowDialog();
+        }
+        catch (Exception ex) when (ex is IOException or TimeoutException or OperationCanceledException
+            or UnauthorizedAccessException or System.Text.Json.JsonException)
+        { if (IsLoaded) MessageBox.Show(this, "无法打开设置，请检查托盘连接。", Title); }
+        finally { editing = false; if (IsLoaded) timer.Start(); }
+        await Refresh();
+    }
+
+    internal static bool SystemDark()
     {
         try
         {
@@ -225,16 +289,16 @@ public partial class Dashboard : Window
         { return false; }
     }
 
-    private void Palette(int layout, bool night)
+    private void Palette(int layout, bool night, int hue = 0)
     {
-        navigation = (layout, night);
+        navigation = (layout, night, hue);
         bool compact = layout == 1, top = layout == 2;
         SolidColorBrush Paint(string color) => new((Color)ColorConverter.ConvertFromString(color));
         Resources["Ink"] = Paint(night ? "#EFF4FA" : "#182637");
         Resources["Paper"] = Paint(compact ? night ? "#101722" : "#F3F5FA" : night ? "#151C28" : "#FFFFFF");
         Resources["Muted"] = Paint(night ? "#A5B2C6" : "#607086");
         Resources["Tone"] = Paint(night ? "#273345" : compact ? "#E5E7F5" : "#F0F3F7");
-        Resources["Active"] = Paint(compact ? "#5554BA" : "#00796B");
+        Resources["Active"] = Paint(Settings.ColorFor(hue, false));
         Rail.Background = Paint(compact ? "#202442" : night ? "#101722" : "#F3F6FA");
         Rail.Width = compact ? 76 : 205;
         Brand.Visibility = compact ? Visibility.Collapsed : Visibility.Visible;

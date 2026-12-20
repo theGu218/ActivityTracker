@@ -32,7 +32,7 @@
   <Border x:Name="Rail" DockPanel.Dock="Left" Padding="10,22,10,15">
    <DockPanel>
     <StackPanel DockPanel.Dock="Top" Orientation="Horizontal" Margin="9,0,6,28">
-     <Border Background="#008674" Width="32" Height="32" CornerRadius="10">
+     <Border Background="{DynamicResource Active}" Width="32" Height="32" CornerRadius="10">
       <TextBlock Text="&#xE823;" FontFamily="Segoe Fluent Icons, Segoe MDL2 Assets" FontSize="21"
                  VerticalAlignment="Center" HorizontalAlignment="Center" Foreground="White"/>
      </Border>
@@ -55,6 +55,8 @@
      <Button Name="Toggle" Content="暂停记录" Click="OnToggle"/>
      <Button Name="RefreshButton" ToolTip="刷新数据" AutomationProperties.Name="刷新数据" Click="OnRefresh"
              FontFamily="Segoe Fluent Icons, Segoe MDL2 Assets" Content="&#xE72C;"/>
+     <Button Name="SettingsButton" IsEnabled="False" Content="&#xE713;" FontFamily="Segoe Fluent Icons, Segoe MDL2 Assets"
+             ToolTip="设置" AutomationProperties.Name="设置" Click="OnSettings"/>
      <Button Name="Theme" Click="OnTheme" ToolTip="切换浅色、深色或跟随系统"/>
     </StackPanel>
     <TextBlock Name="Headline" VerticalAlignment="Center" FontSize="24" FontWeight="Bold"/>

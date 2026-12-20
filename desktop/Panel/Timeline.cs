@@ -87,8 +87,10 @@ internal partial class Board
                 Box(left, y-11, width, 22, Soft, 5);
                 if (!model.Single)
                 {
-                    double ratio = Math.Clamp((double)row.Duration / Math.Max(1, model.Data.Awake), 0, 1);
-                    Tip(Box(left,y-11,Math.Max(2,width*ratio),22,color,5), $"占记录时间的 {ratio:P1}");
+                    long scale = row.Audio.HasValue ? model.Companions[0].Duration : model.Data.Awake;
+                    double ratio = Math.Clamp((double)row.Duration / Math.Max(1, scale), 0, 1);
+                    Tip(Box(left,y-11,Math.Max(2,width*ratio),22,color,5),
+                        row.Audio.HasValue ? $"相对最长伴随时长 {ratio:P1}" : $"占记录时间的 {ratio:P1}");
                 }
                 else
                 {

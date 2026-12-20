@@ -20,6 +20,36 @@ public sealed partial class History
         return new();
     }
 
+    public string[] Catalog()
+    {
+        using var cmd = Command("SELECT DISTINCT app FROM usage ORDER BY app");
+        using var reader = cmd.ExecuteReader();
+        var keys = new HashSet<string>();
+        while (reader.Read()) keys.Add(reader.GetString(0));
+        foreach (var day in pending.Values)
+        {
+            foreach (var span in day.Spans) keys.Add(span.App);
+            foreach (var span in day.Background) keys.Add(span.App);
+        }
+        return keys.ToArray();
+    }
+
+    public void SavePreferences(DisplayOptions display, string[] allowed)
+    {
+        Flush();
+        using var tx = db.BeginTransaction();
+        if (display.Shortens(LoadDisplay().KeepDays))
+        {
+            var cutoff = DateOnly.FromDateTime(DateTime.Today).AddDays(1 - display.KeepDays);
+            if (display.Confirmation != ReadImpact(cutoff))
+                throw new ArgumentException("清理范围已变化，请重新确认。");
+            Prune(cutoff);
+        }
+        SaveDisplay(display with { StandbyKeys = null, Confirmation = null });
+        SaveAllowlist(allowed);
+        tx.Commit();
+    }
+
     public void SaveDisplay(DisplayOptions display) => Execute("""
         INSERT INTO settings(key,value) VALUES('display',@p0)
         ON CONFLICT(key) DO UPDATE SET value=excluded.value
