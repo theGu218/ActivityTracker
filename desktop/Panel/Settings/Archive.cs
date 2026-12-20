@@ -13,7 +13,10 @@ internal static class Archive
             throw new IOException("没有可导出的本地数据库。");
         using var input = new SqliteConnection(new SqliteConnectionStringBuilder
         {
-            DataSource = source, Mode = SqliteOpenMode.ReadOnly, Pooling = false, DefaultTimeout = 5
+            DataSource = source,
+            Mode = SqliteOpenMode.ReadOnly,
+            Pooling = false,
+            DefaultTimeout = 5
         }.ToString());
         input.Open();
         using var file = new FileStream(target, FileMode.CreateNew, FileAccess.Write, FileShare.None);
@@ -22,7 +25,9 @@ internal static class Archive
             file.Close();
             using var output = new SqliteConnection(new SqliteConnectionStringBuilder
             {
-                DataSource = target, Mode = SqliteOpenMode.ReadWrite, Pooling = false
+                DataSource = target,
+                Mode = SqliteOpenMode.ReadWrite,
+                Pooling = false
             }.ToString());
             output.Open();
             input.BackupDatabase(output);
@@ -53,8 +58,8 @@ internal static class Archive
 
     private static string Cell(string value)
     {
-        var clean = value.Replace('\r',' ').Replace('\n',' ').Replace('\t',' ').Trim();
+        var clean = value.Replace('\r', ' ').Replace('\n', ' ').Replace('\t', ' ').Trim();
         if (clean.Length > 0 && "=+-@".Contains(clean[0])) clean = "'" + clean;
-        return "\"" + clean.Replace("\"","\"\"") + "\"";
+        return "\"" + clean.Replace("\"", "\"\"") + "\"";
     }
 }
