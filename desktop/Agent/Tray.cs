@@ -10,6 +10,7 @@ internal sealed class Tray : ApplicationContext
     private readonly AudioMonitor audio = new();
     private string[] allowed;
     private DisplayOptions display;
+    private AppRules rules;
     private readonly NotifyIcon icon = new();
     private readonly ContextMenuStrip menu = new();
     private readonly ToolStripMenuItem toggle = new();
@@ -26,6 +27,7 @@ internal sealed class Tray : ApplicationContext
         this.history = history;
         allowed = history.LoadAllowlist();
         display = history.LoadDisplay();
+        rules = new(display, allowed);
         clock = new(history.Read);
         ConfigureTiming();
         Microsoft.Win32.SystemEvents.PowerModeChanged += PowerChanged;
@@ -104,9 +106,9 @@ internal sealed class Tray : ApplicationContext
                 var sample = paused ? default : Foreground.Read() with
                 {
                     Audio = audio.Read().Apps,
-                    Standby = RunningApps.Read(allowed)
+                    Standby = RunningApps.Read(rules.Watch)
                 };
-                clock.Observe(DateTime.Now, tick, sample);
+                clock.Observe(DateTime.Now, tick, rules.Apply(sample));
                 if (paused) clock.Reset();
             }
             catch (SqliteException) { clock.Reset(); saveFailed = true; }
@@ -138,14 +140,25 @@ internal sealed class Tray : ApplicationContext
         {
             try
             {
-                bool changed = display.Interval != options.Interval || display.IdleMinutes != options.IdleMinutes ||
+                var next = options.StandbyKeys == null ? allowed : Standby.Normalize(options.StandbyKeys);
+                bool changeRules = !next.SequenceEqual(allowed) || !display.Aliases.SequenceEqual(options.Aliases) ||
+                    !display.Excluded.SequenceEqual(options.Excluded);
+                bool changed = changeRules || display.Interval != options.Interval || display.IdleMinutes != options.IdleMinutes ||
                     display.ExemptAudio != options.ExemptAudio;
                 if (changed) SampleNow();
-                history.SaveDisplay(options);
-                display = options;
+                history.SavePreferences(options, next);
+                allowed = next;
+                display = options with { StandbyKeys = null };
+                rules = new(display, allowed);
+                if (changeRules)
+                {
+                    clock.Reset();
+                    SampleNow();
+                }
                 if (changed) ConfigureTiming();
             }
-            catch (SqliteException) { error = "无法保存显示设置，请重试。"; }
+            catch (SqliteException) { error = "无法保存设置，请重试。"; }
+            catch (ArgumentException ex) { error = ex.Message; }
         }
         if (action == ActionId.SetAllowlist && names != null && !quitting)
         {
@@ -153,6 +166,7 @@ internal sealed class Tray : ApplicationContext
             {
                 history.SaveAllowlist(names);
                 allowed = names;
+                rules = new(display, allowed);
                 SampleNow();
             }
             catch (SqliteException) { error = "保存失败，请检查磁盘空间并重试。"; }
@@ -181,6 +195,11 @@ internal sealed class Tray : ApplicationContext
             Background = range == null ? day.Background.ToArray() : [], Allowed = allowed, Display = display,
             AudioStatus = audio.Read().State, SettingsError = error
         };
+        if (action == ActionId.Catalog)
+        {
+            try { return snapshot with { KnownApps = history.Catalog() }; }
+            catch (SqliteException) { return snapshot with { SettingsError = "应用列表暂不可用。" }; }
+        }
         if (range == null) return snapshot;
         try { return history.Report(snapshot, range, day); }
         catch (SqliteException) { return snapshot with { SettingsError = "历史记录暂不可用，请刷新重试。" }; }

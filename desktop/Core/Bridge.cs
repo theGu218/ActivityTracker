@@ -4,7 +4,7 @@ using System.Text.Json;
 
 namespace ActivityTracker;
 
-public enum ActionId : byte { Read, Pause, Resume, Show, Exit, SetAllowlist, Report, SetDisplay }
+public enum ActionId : byte { Read, Pause, Resume, Show, Exit, SetAllowlist, Report, SetDisplay, Catalog }
 
 public record Period(DateOnly First, DateOnly Last);
 public record DailyFocus(DateOnly Day, long Focus);
@@ -17,6 +17,10 @@ public record DisplayOptions
     public int IdleMinutes { get; init; } = 3;
     public int Interval { get; init; } = 1;
     public bool ExemptAudio { get; init; } = true;
+    public Dictionary<string, string> Aliases { get; init; } = [];
+    public string[] Excluded { get; init; } = [];
+    // 仅在设置提交时随同发送，仍使用原 standby 项保存。
+    public string[]? StandbyKeys { get; init; }
     public int CloseMode { get; init; }
     public int Hue { get; init; }
     public int Theme { get; init; }
@@ -24,6 +28,11 @@ public record DisplayOptions
 
     public bool Valid() => IdleChoices.Contains(IdleMinutes) && Interval is >= 1 and <= 5 &&
         CloseMode is >= 0 and <= 2 && Hue is >= 0 and <= 6 && Layout is >= 0 and <= 2 && Theme is >= 0 and <= 2 &&
+        Aliases is { Count: <= 256 } && Aliases.All(x => AppRules.IsKey(x.Key) &&
+            AppRules.IsKey(x.Value) && !Aliases.ContainsKey(x.Value)) &&
+        Excluded is { Length: <= 256 } && Excluded.All(x => AppRules.IsKey(x) && !Aliases.ContainsKey(x)) &&
+        (StandbyKeys == null || StandbyKeys.Length <= 64 && StandbyKeys.All(x =>
+            AppRules.IsKey(x) && !Excluded.Contains(x) && !Aliases.ContainsKey(x))) &&
         Labels is { Count: <= 256 } && Labels.All(x => x.Key.Length is > 0 and <= 260 &&
             x.Value is { Name.Length: <= 60, Category.Length: <= 24 });
 }
@@ -32,6 +41,7 @@ public record Snapshot(int Agent, int Window, bool Paused, bool SaveFailed, long
     long Focus, FocusSpan[] Spans)
 {
     public BackgroundSpan[] Background { get; init; } = [];
+    public string[] KnownApps { get; init; } = [];
     public string[] Allowed { get; init; } = [];
     public string AudioStatus { get; init; } = "初始化中";
     public string? SettingsError { get; init; }
@@ -72,7 +82,7 @@ public static class Bridge
             ?? throw new InvalidDataException();
     }
 
-    private static int MaxSize(ActionId action) => action == ActionId.SetDisplay ? 600000 : 65536;
+    private static int MaxSize(ActionId action) => action == ActionId.SetDisplay ? 2000000 : 65536;
 
     // 在托盘消息线程上继续执行，采样、读快照和暂停不会并发写入。
     public static async Task Serve(Func<ActionId, string[]?, Period?, DisplayOptions?, Snapshot> handle, CancellationToken stop)

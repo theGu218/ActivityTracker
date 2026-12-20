@@ -1,6 +1,6 @@
 namespace ActivityTracker;
 
-public readonly record struct Sample(string? App, long IdleMs, string[]? Audio = null, string[]? Standby = null);
+public readonly record struct Sample(string? App, long IdleMs, string[]? Audio = null, string[]? Standby = null, bool Excluded = false);
 public record FocusSpan(string App, long Start, long Duration, bool NewUse);
 public record BackgroundSpan(string App, long Start, long Duration, bool Audio);
 public sealed class Day(DateOnly date)
@@ -103,14 +103,16 @@ public sealed class FocusClock(Func<DateOnly, Day>? load = null)
             long focus = playing ? part : Math.Clamp(idleLimit - idle, 0, part);
             // 阈值两侧分别结算，专注结束后挂机应用可以接续。
             if (focus > 0) part = focus;
-            Today.Awake += part;
+            // 排除时不增加主账本分母，仍把其他应用的伴随记录交给副账本。
+            long elapsed = previous.Excluded ? 0 : part;
+            Today.Awake += elapsed;
             FocusSpan? span = null;
-            if (previous.App is string app && focus > 0)
+            if (!previous.Excluded && previous.App is string app && focus > 0)
             {
                 span = new(app, new DateTimeOffset(at).ToUnixTimeMilliseconds(), focus, last != app);
                 Today.Append(span);
             }
-            Recorded?.Invoke(Today.Date, part, span);
+            if (elapsed != 0) Recorded?.Invoke(Today.Date, elapsed, span);
             Accompany(at, part, span?.App);
             last = focus == part ? previous.App : null;
             at = at.AddMilliseconds(part);

@@ -20,6 +20,28 @@ public sealed partial class History
         return new();
     }
 
+    public string[] Catalog()
+    {
+        using var cmd = Command("SELECT DISTINCT app FROM usage ORDER BY app");
+        using var reader = cmd.ExecuteReader();
+        var keys = new HashSet<string>();
+        while (reader.Read()) keys.Add(reader.GetString(0));
+        foreach (var day in pending.Values)
+        {
+            foreach (var span in day.Spans) keys.Add(span.App);
+            foreach (var span in day.Background) keys.Add(span.App);
+        }
+        return keys.ToArray();
+    }
+
+    public void SavePreferences(DisplayOptions display, string[] allowed)
+    {
+        using var tx = db.BeginTransaction();
+        SaveDisplay(display with { StandbyKeys = null });
+        SaveAllowlist(allowed);
+        tx.Commit();
+    }
+
     public void SaveDisplay(DisplayOptions display) => Execute("""
         INSERT INTO settings(key,value) VALUES('display',@p0)
         ON CONFLICT(key) DO UPDATE SET value=excluded.value
