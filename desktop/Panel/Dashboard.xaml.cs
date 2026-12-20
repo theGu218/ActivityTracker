@@ -184,7 +184,7 @@ public partial class Dashboard : Window
         dark = display.Theme == 2 || (display.Theme == 0 && SystemDark());
         if (navigation != (layout, dark)) Palette(layout, dark);
         timer.Interval = TimeSpan.FromSeconds(next.Single && next.Range.Last == Now ? 3 : 15);
-        Toggle.IsEnabled = Theme.IsEnabled = true;
+        SettingsButton.IsEnabled = Toggle.IsEnabled = Theme.IsEnabled = true;
         Toggle.Content = snapshot.Paused ? "继续记录" : "暂停记录";
         Theme.Content = "主题 · " + Themes[display.Theme];
         Status.Text = snapshot.SaveFailed ? "保存失败，等待重试" : snapshot.Paused ? "已暂停" : "正在记录";
@@ -213,7 +213,17 @@ public partial class Dashboard : Window
         Host.Child = new Board(model, dark, EditApp, SelectDay, zoom, center);
     }
 
-    private static bool SystemDark()
+    private async void OnSettings(object sender, RoutedEventArgs args)
+    {
+        if (model == null || !IsEnabled) return;
+        var settings = new Settings(model.Data) { Owner = this };
+        timer.Stop();
+        try { settings.ShowDialog(); }
+        finally { if (IsLoaded) timer.Start(); }
+        await Refresh();
+    }
+
+    internal static bool SystemDark()
     {
         try
         {
