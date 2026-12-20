@@ -18,7 +18,7 @@ public partial class Dashboard : Window
     private int failures, period, zoom;
     private long? center;
     private Period? custom;
-    private (int, bool)? navigation;
+    private (int, bool, int)? navigation;
     private bool dark;
     private static DateOnly Now => DateOnly.FromDateTime(DateTime.Today);
 
@@ -182,7 +182,7 @@ public partial class Dashboard : Window
         var display = snapshot.Display;
         int layout = Math.Min(display.Layout, LayoutNames.Length - 1);
         dark = display.Theme == 2 || (display.Theme == 0 && SystemDark());
-        if (navigation != (layout, dark)) Palette(layout, dark);
+        if (navigation != (layout, dark, display.Hue)) Palette(layout, dark, display.Hue);
         timer.Interval = TimeSpan.FromSeconds(next.Single && next.Range.Last == Now ? 3 : 15);
         SettingsButton.IsEnabled = Toggle.IsEnabled = Theme.IsEnabled = true;
         Toggle.Content = snapshot.Paused ? "继续记录" : "暂停记录";
@@ -235,16 +235,16 @@ public partial class Dashboard : Window
         { return false; }
     }
 
-    private void Palette(int layout, bool night)
+    private void Palette(int layout, bool night, int hue = 0)
     {
-        navigation = (layout, night);
+        navigation = (layout, night, hue);
         bool compact = layout == 1, top = layout == 2;
         SolidColorBrush Paint(string color) => new((Color)ColorConverter.ConvertFromString(color));
         Resources["Ink"] = Paint(night ? "#EFF4FA" : "#182637");
         Resources["Paper"] = Paint(compact ? night ? "#101722" : "#F3F5FA" : night ? "#151C28" : "#FFFFFF");
         Resources["Muted"] = Paint(night ? "#A5B2C6" : "#607086");
         Resources["Tone"] = Paint(night ? "#273345" : compact ? "#E5E7F5" : "#F0F3F7");
-        Resources["Active"] = Paint(compact ? "#5554BA" : "#00796B");
+        Resources["Active"] = Paint(Settings.ColorFor(hue, false));
         Rail.Background = Paint(compact ? "#202442" : night ? "#101722" : "#F3F6FA");
         Rail.Width = compact ? 76 : 205;
         Brand.Visibility = compact ? Visibility.Collapsed : Visibility.Visible;

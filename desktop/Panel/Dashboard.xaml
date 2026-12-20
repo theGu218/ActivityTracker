@@ -32,7 +32,7 @@
   <Border x:Name="Rail" DockPanel.Dock="Left" Padding="10,22,10,15">
    <DockPanel>
     <StackPanel DockPanel.Dock="Top" Orientation="Horizontal" Margin="9,0,6,28">
-     <Border Background="#008674" Width="32" Height="32" CornerRadius="10">
+     <Border Background="{DynamicResource Active}" Width="32" Height="32" CornerRadius="10">
       <TextBlock Text="&#xE823;" FontFamily="Segoe Fluent Icons, Segoe MDL2 Assets" FontSize="21"
                  VerticalAlignment="Center" HorizontalAlignment="Center" Foreground="White"/>
      </Border>

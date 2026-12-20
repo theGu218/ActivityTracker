@@ -44,7 +44,7 @@ internal partial class Board : Canvas
     string Soft => night ? "#273345" : "#F0F3F7";
     string Text => night ? "#EFF4FA" : "#182637";
     string Hint => night ? "#A5B2C6" : "#607086";
-    string Accent => design switch { 0=>night?"#59D6C2":"#027E70",1=>night?"#A6A5FF":"#5656CE",_=>night?"#73DCC8":"#137F74" };
+    string Accent => Settings.ColorFor(model.Data.Display.Hue, night);
     string Second => design switch { 0 => night?"#8BAFFA":"#4E79DC",1=>night?"#50CABB":"#14A299",_=>night?"#F3B86F":"#D08229"};
     string Blue => night ? "#85B7FF" : "#3975CC";
     string Purple => night ? "#C59AF8" : "#8853C7";

@@ -17,11 +17,12 @@ partial class Settings {
         "闲置 键鼠 音频 发声 豁免 阈值 采集 间隔 AFK 专注","分类 名称 排除 模拟器 进程 挂机 名单 合并 微信 音乐",
         "本机 保存 存储 目录 路径 保留 备份 导出 数据库","版本 更新 GitHub 项目 许可"];
     TextBox search=null!;
-    public Settings(Snapshot snapshot, int startPage = 5){
+    public Settings(Snapshot snapshot, int startPage = 1){
         initial=snapshot;
         page=startPage;
         layout=snapshot.Display.Layout;
         theme=snapshot.Display.Theme;
+        hue=snapshot.Display.Hue;
         Closing+=(_,e)=>{if(saving)e.Cancel=true;};
         Width=Math.Min(1180,SystemParameters.WorkArea.Width-40);Height=Math.Min(806,SystemParameters.WorkArea.Height-40);
         MinWidth=905;MinHeight=575;Title="ActivityTracker   —   设置中心";
@@ -82,15 +83,15 @@ partial class Settings {
         var quick=Btn(Line(Place(Icon(dark?"\uE706":"\uE708",16,Hint),M(0,0,8)),T(dark?"切到浅色":"切到深色",13,Hint)),
             ()=>{theme=dark?1:2;ShowPage();},"预览另一种主题",null,new Thickness(10,8,10,8));
         var header=Place(Cols("* a",title,quick),M(1,4,0,3));
-        var content=page switch{_=>About()};
+        var content=page switch{1=>Personal(),_=>About()};
         var article=Place(Stack(header,content),M(39,29,38,32));article.MaxWidth=1030;
         scroll=new(){Content=article,VerticalScrollBarVisibility=ScrollBarVisibility.Auto,HorizontalScrollBarVisibility=ScrollBarVisibility.Disabled};
         shell=Cols("245 *",Pad(aside,Side,0,M(15,20,15,16)),scroll);
         root.Children.Add(shell);scroll.ScrollToVerticalOffset(pos);
     }
-    private static readonly int[] EnabledPages=[5];
+    private static readonly int[] EnabledPages=[1,5];
 
-    private DisplayOptions Options() => initial.Display with { Layout=layout, Theme=theme };
+    private DisplayOptions Options() => initial.Display with { Layout=layout, Theme=theme, Hue=hue };
 
     async void Save(){
         if(saving)return;
