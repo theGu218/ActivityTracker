@@ -138,17 +138,8 @@ public partial class Dashboard : Window
         RenderBoard();
     }
 
-    private async void EditList()
-    {
-        if (model != null && new AllowlistEditor(model.Data.Allowed) { Owner = this }.ShowDialog() == true)
-            await Refresh();
-    }
-
-    private async void EditApp(string? key = null)
-    {
-        if (model != null && Editors.Label(this, model, key) is { } options)
-            await Refresh(ActionId.SetDisplay, options);
-    }
+    private void EditList() => OpenSettings(3, 1);
+    private void EditApp(string? key = null) => OpenSettings(3, 0, key);
 
     private async void ChooseLayout(int index)
     {
@@ -245,13 +236,25 @@ public partial class Dashboard : Window
         Host.Child = new Board(model, dark, EditApp, SelectDay, zoom, center);
     }
 
-    private async void OnSettings(object sender, RoutedEventArgs args)
+    private void OnSettings(object sender, RoutedEventArgs args) => OpenSettings();
+    private bool editing;
+
+    private async void OpenSettings(int page = 0, int filter = 0, string? key = null)
     {
-        if (model == null || !IsEnabled) return;
-        var settings = new Settings(model.Data) { Owner = this };
+        if (model == null || !IsEnabled || editing) return;
+        editing = true;
         timer.Stop();
-        try { settings.ShowDialog(); }
-        finally { if (IsLoaded) timer.Start(); }
+        try
+        {
+            var snapshot = await Bridge.Send(ActionId.Catalog, 7000);
+            if (!IsLoaded) return;
+            if (snapshot.SettingsError != null) { MessageBox.Show(this, snapshot.SettingsError, Title); return; }
+            new Settings(snapshot, page, filter, key) { Owner = this }.ShowDialog();
+        }
+        catch (Exception ex) when (ex is IOException or TimeoutException or OperationCanceledException
+            or UnauthorizedAccessException or System.Text.Json.JsonException)
+        { if (IsLoaded) MessageBox.Show(this, "无法打开设置，请检查托盘连接。", Title); }
+        finally { editing = false; if (IsLoaded) timer.Start(); }
         await Refresh();
     }
 

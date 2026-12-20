@@ -17,8 +17,11 @@ partial class Settings {
         "闲置 键鼠 音频 发声 豁免 阈值 采集 间隔 AFK 专注","分类 名称 排除 模拟器 进程 挂机 名单 合并 微信 音乐",
         "本机 保存 存储 目录 路径 保留 备份 导出 数据库","版本 更新 GitHub 项目 许可"];
     TextBox search=null!;
-    public Settings(Snapshot snapshot, int startPage = 1){
+    public Settings(Snapshot snapshot, int startPage = 0, int appFilter = 0, string? editKey = null){
         initial=snapshot;
+        rules=snapshot.Display with{StandbyKeys=snapshot.Allowed};
+        filter=appFilter;
+        ListApps();
         page=startPage;
         limit=Array.IndexOf(minutes,snapshot.Display.IdleMinutes);
         sample=snapshot.Display.Interval-1;
@@ -42,6 +45,11 @@ partial class Settings {
             if(Keyboard.Modifiers==ModifierKeys.Control && e.Key>=Key.D1 && e.Key<=Key.D6){int index=(int)e.Key-(int)Key.D1;if(EnabledPages.Contains(index))Go(index);e.Handled=true;}
         };
         Content=root; ShowPage();
+        if(editKey!=null){
+            var key=rules.Aliases.GetValueOrDefault(editKey,editKey);
+            var index=apps.FindIndex(x=>x.Key==key);
+            if(index>=0)Edit(index);
+        }
     }
     void Go(int index){page=index;ShowPage(true);}
     void ShowPage(bool resetScroll=false){
@@ -88,15 +96,15 @@ partial class Settings {
         var quick=Btn(Line(Place(Icon(dark?"\uE706":"\uE708",16,Hint),M(0,0,8)),T(dark?"切到浅色":"切到深色",13,Hint)),
             ()=>{theme=dark?1:2;ShowPage();},"预览另一种主题",null,new Thickness(10,8,10,8));
         var header=Place(Cols("* a",title,quick),M(1,4,0,3));
-        var content=page switch{0=>General(),1=>Personal(),2=>Statistics(),_=>About()};
+        var content=page switch{0=>General(),1=>Personal(),2=>Statistics(),3=>Apps(),_=>About()};
         var article=Place(Stack(header,content),M(39,29,38,32));article.MaxWidth=1030;
         scroll=new(){Content=article,VerticalScrollBarVisibility=ScrollBarVisibility.Auto,HorizontalScrollBarVisibility=ScrollBarVisibility.Disabled};
         shell=Cols("245 *",Pad(aside,Side,0,M(15,20,15,16)),scroll);
         root.Children.Add(shell);scroll.ScrollToVerticalOffset(pos);
     }
-    private static readonly int[] EnabledPages=[0,1,2,5];
+    private static readonly int[] EnabledPages=[0,1,2,3,5];
 
-    private DisplayOptions Options() => initial.Display with { Layout=layout, Theme=theme, Hue=hue, CloseMode=closing,
+    private DisplayOptions Options() => rules with { Layout=layout, Theme=theme, Hue=hue, CloseMode=closing,
         IdleMinutes=minutes[limit], Interval=sample+1, ExemptAudio=exempt };
 
     async void Save(){
