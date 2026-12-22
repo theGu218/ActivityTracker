@@ -64,11 +64,15 @@ dotnet run --project desktop/Checks -c Release -- dist/desktop-preview/ActivityT
 
 ### 独立时间轴试用版
 
-在仓库根目录运行 `dotnet run --project desktop/TimelinePreview -c Release`。窗口只使用虚构记录，不连接托盘或活动数据库，也不随 Preview.4 安装。可以切换日、周、月和深浅色。单日可在时间轴与时长排行之间切换，点击应用行查看原始时段。
+在仓库根目录运行 `dotnet run --project desktop/TimelinePreview -c Release`。默认展示示例数据。可以切换日、周、月和深浅色。单日可在时间轴与时长排行之间切换，点击应用行查看原始时段。试用窗口独立运行，不随 Preview.4 打包。
 
 示例时间轴展示 08:00 至 17:00 的活动，默认每格 10 分钟。格内用时越长，颜色越深。缩放只改变显示范围和每格长度，右侧总时长始终对应所选日期。滚动应用列表时，摘要和时间刻度保持可见。
 
-运行 `dotnet run --project desktop/TimelinePreview -c Release -- --verify`，核对 50 天样本在五档缩放下的时长、滚动表头及周月范围。每次验证的截图和结果保存在程序输出目录下独立的 `verification` 子目录中。
+选择右上角“连接托盘”，或运行 `dotnet run --project desktop/TimelinePreview -c Release -- --live`，即可只读查看已启动的桌面版托盘报表。窗口不直接访问数据库，关闭窗口不会停止记录。原看板、暂停和设置入口均保持不变。单日刻度按前台与后台时段自动确定。周、月显示汇总，点击应用后可在有记录的日期中选择一天查询。日期列表覆盖所有应用，选中的应用可能当天没有记录。
+
+今天约每 5 秒刷新，历史或多天约每 15 秒刷新。最小化或查看明细时暂停自动刷新。托盘断开时会提示并重试，同一日期保留上次结果，切换日期后不显示旧值。不要公开分享真实记录截图。
+
+运行 `dotnet run --project desktop/TimelinePreview -c Release -- --verify`，核对 50 天样本在五档缩放下的时长、滚动表头、周月范围和隔离管道报表。验证模式优先于 `--live`，仅使用虚构数据。每次验证的截图和结果保存在程序输出目录下独立的 `verification` 子目录中。
 
 ## 手动验收
 

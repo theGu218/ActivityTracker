@@ -11,32 +11,47 @@ partial class Review
     static void Main(string[] args)
     {
         var app = new Application();
-        var view = new Review();
-        if (!args.Contains("--verify")) { app.Run(view); return; }
+        bool verify = args.Contains("--verify");
+        if (verify) Environment.SetEnvironmentVariable("ACTIVITYTRACKER_CHECK", Guid.NewGuid().ToString("N"));
+        // 截图始终只使用示例，不能把真实报表写入验证目录。
+        var view = new Review(!verify && args.Contains("--live"));
+        if (!verify) { app.Run(view); return; }
         var output = Directory.CreateDirectory(Path.Combine(AppContext.BaseDirectory, "verification", Guid.NewGuid().ToString("N")));
         var result = Path.Combine(output.FullName, "result.txt");
         view.ShowInTaskbar = false; view.ShowActivated = false; view.WindowStartupLocation = WindowStartupLocation.Manual;
         view.Left = -31000; view.Top = -31000;
-        view.Loaded += (_, _) => view.Dispatcher.InvokeAsync(() =>
+        view.Loaded += async (_, _) =>
         {
-            try { view.Verify(output.FullName); File.WriteAllText(result, "通过"); }
+            await System.Windows.Threading.Dispatcher.Yield();
+            try
+            {
+                view.Verify(output.FullName);
+                await view.VerifyLiveAsync(output.FullName);
+                File.WriteAllText(result, "通过");
+            }
             catch (Exception e) { File.WriteAllText(result, e.ToString()); Environment.ExitCode = 1; }
             finally { view.Close(); }
-        });
+        };
         app.Run(view);
+    }
+
+    static void Require(bool ok, string step)
+    {
+        if (!ok) throw new Exception(step);
+    }
+
+    void SaveImage(string output, string file)
+    {
+        Root.UpdateLayout();
+        var bmp = new RenderTargetBitmap((int)Root.ActualWidth, (int)Root.ActualHeight, 96, 96, PixelFormats.Pbgra32);
+        bmp.Render(Root);
+        var encoder = new PngBitmapEncoder(); encoder.Frames.Add(BitmapFrame.Create(bmp));
+        using var stream = File.Create(Path.Combine(output, file + ".png")); encoder.Save(stream);
     }
 
     void Verify(string output)
     {
-        void Require(bool ok, string step) { if (!ok) throw new Exception(step); }
-        void Capture(string file)
-        {
-            Root.UpdateLayout();
-            var bmp = new RenderTargetBitmap((int)Root.ActualWidth, (int)Root.ActualHeight, 96, 96, PixelFormats.Pbgra32);
-            bmp.Render(Root);
-            var encoder = new PngBitmapEncoder(); encoder.Frames.Add(BitmapFrame.Create(bmp));
-            using var stream = File.Create(Path.Combine(output, file + ".png")); encoder.Save(stream);
-        }
+        void Capture(string file) => SaveImage(output, file);
         for (int i = 0; i < 50; i++)
         {
             var d = Today.AddDays(-i); var s = Samples.Load(d, d);
