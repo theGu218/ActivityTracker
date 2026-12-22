@@ -62,6 +62,14 @@
 dotnet run --project desktop/Checks -c Release -- dist/desktop-preview/ActivityTracker.exe --ui
 ```
 
+### 独立时间轴试用版
+
+在仓库根目录运行 `dotnet run --project desktop/TimelinePreview -c Release`。窗口只使用虚构记录，不连接托盘或活动数据库，也不随 Preview.4 安装。可以切换日、周、月和深浅色。单日可在时间轴与时长排行之间切换，点击应用行查看原始时段。
+
+示例时间轴展示 08:00 至 17:00 的活动，默认每格 10 分钟。格内用时越长，颜色越深。缩放只改变显示范围和每格长度，右侧总时长始终对应所选日期。滚动应用列表时，摘要和时间刻度保持可见。
+
+运行 `dotnet run --project desktop/TimelinePreview -c Release -- --verify`，核对 50 天样本在五档缩放下的时长、滚动表头及周月范围。每次验证的截图和结果保存在程序输出目录下独立的 `verification` 子目录中。
+
 ## 手动验收
 
 - 选一段有记录的日期，切换三种布局，核对专注总量和后台明细。检查单天缩放、点击趋势柱、跨月范围与无记录日期。
