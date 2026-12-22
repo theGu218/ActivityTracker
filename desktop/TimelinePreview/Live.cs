@@ -28,7 +28,7 @@ partial class Review
         try
         {
             var snapshot = await Bridge.Send(ActionId.Report, 5000, range: range);
-            return snapshot.Range == range && snapshot.SettingsError == null ? new Overview(snapshot) : null;
+            return snapshot.Range == range && snapshot.SettingsError == null ? PreviewReport(snapshot) : null;
         }
         catch (Exception e) when (e is IOException or TimeoutException or OperationCanceledException
                                    or UnauthorizedAccessException or JsonException)

@@ -12,13 +12,27 @@ partial class Review
         using var stop = new CancellationTokenSource();
         var calls = new List<ActionId>();
         var today = Today;
+        const string customName = "我的音乐与播客播放器（课程练习）";
         long origin = new DateTimeOffset(today.ToDateTime(TimeOnly.MinValue)).ToUnixTimeMilliseconds();
         var daily = new Snapshot(1, 0, true, false, 120000, 60000,
-            [new("code.exe", origin + 30000, 60000, true)])
+            [new("excel.exe", origin + 30000, 60000, true)])
         {
             Range = new(today, today),
-            Background = [new("music.exe", origin + 86_340_000, 60000, true)]
+            Background = [new("spotify.exe", origin + 86_340_000, 60000, true)],
+            Display = new()
+            {
+                Labels = new()
+                {
+                    ["excel.exe"] = new("", "课程"),
+                    ["spotify.exe"] = new(customName, "娱乐")
+                }
+            }
         };
+        foreach (string key in Badges.Keys)
+            Require(Logo(key) is not null, "创建应用图标 " + key);
+        var unknown = PreviewReport(daily with { Spans = [new("sample-app.exe", origin, 60000, true)] });
+        Require(unknown.Rows.Single().App == "sample-app" && Logo("sample-app.exe") is Border,
+            "未知应用保留原名和通用图标");
         bool error = false;
         Snapshot Respond(ActionId action, string[]? names, Period? range, DisplayOptions? display)
         {
@@ -30,7 +44,7 @@ partial class Review
             {
                 Range = range, Spans = [], Background = [],
                 Trend = [new(range.Last, 60000)],
-                Totals = [new("code.exe", 60000, 0, 0), new("music.exe", 0, 60000, 0)]
+                Totals = [new("excel.exe", 60000, 0, 0), new("spotify.exe", 0, 60000, 0)]
             };
         }
         var server = Bridge.Serve(Respond, stop.Token);
@@ -40,6 +54,9 @@ partial class Review
             Connect();
             await pending;
             Require(ready && report.Data.Paused && report.Focus == "00:01:00", "读取暂停中的报表");
+            Require(report.Rows.Single() is { Key: "excel.exe", App: "Excel", Category: "课程" },
+                "只改分类时仍显示应用名称");
+            Require(report.Companions.Single().App == customName, "后台应用保留自定义名称");
             Require(start == origin && span == 86400000, "清晨与深夜跨全天");
             Require(Density.Cells(report.Companions.Single().Spans, start, start + span, Cells).Sum(c => c.Used) == 60000,
                 "末格覆盖最后一分钟");
@@ -67,6 +84,7 @@ partial class Review
             await pending;
             Require(ready && !report.Single && report.Rows.Single().Spans.Length == 0, "多日只取汇总");
             var row = report.Rows.Single();
+            Require(row.App == "Excel", "多日排行显示相同名称");
             ShowDetails(row, Accent);
             Root.UpdateLayout();
             var source = (StackPanel)Details.Children.OfType<ScrollViewer>().Single().Content;

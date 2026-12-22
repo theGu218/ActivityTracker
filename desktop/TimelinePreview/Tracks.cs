@@ -9,33 +9,13 @@ namespace ActivityTracker;
 
 partial class Review
 {
-    FrameworkElement Logo(Row row, string color)
-    {
-        int index = AppArt.Index(row.Key);
-        if (index >= 0) return AppArt.Create(index, 27);
-        string glyph = row.Key switch
-        {
-            "notepad.exe" => "\uE70B",
-            "wechat" => "\uE8F2",
-            "explorer.exe" => "\uE8B7",
-            "slides.exe" => "\uE7F4",
-            "mail.exe" => "\uE715",
-            "terminal.exe" => "\uE756",
-            "photos.exe" => "\uEB9F",
-            "calc.exe" => "\uE8EF",
-            _ => "\uECAA"
-        };
-        var t = T(glyph, 16, color); t.HorizontalAlignment = H.Center; t.FontFamily = Symbols;
-        var badge = Wrap(t, "#20" + color[1..], 7, new(0)); badge.Width = badge.Height = 27;
-        return badge;
-    }
-
     void AddRow(Row row, int index)
     {
         var color = (dark ? Pastel : Colors)[index % Colors.Length];
         var line = Columns(); line.Height = 53;
         var title = T(row.App, 14, Ink, 550); title.MaxWidth = row.Audio.HasValue ? 107 : 143;
-        var name = Line(Logo(row, color), Space(12), title);
+        title.ToolTip = row.App;
+        var name = Line(Logo(row.Key), Space(12), title);
         if (row.Audio != null) name.Children.Add(T(row.Audio.Value ? "  音频" : "  挂机", 12, Muted));
         line.Children.Add(name);
         var total = T(Overview.Duration(row.Duration), 15, Ink, 600); total.HorizontalAlignment = H.Right;
@@ -94,7 +74,7 @@ partial class Review
         var name = T(row.App, 18, Ink, 600);
         name.MaxWidth = 267;
         name.ToolTip = row.App;
-        head.Children.Add(Line(Logo(row, color), Space(10), name));
+        head.Children.Add(Line(Logo(row.Key), Space(10), name));
         DockTop(Details, head);
         string dates = dateOfRow?.ToString("M月d日") ?? (first == last ? $"{first:M月d日}" : $"{first:M月d日} – {last:M月d日}");
         var info = T($"{row.Category}    /    {(row.Audio == null ? "前台使用" : row.Audio.Value ? "后台音频" : "后台挂机")}    /    {dates}", 13, Muted);
