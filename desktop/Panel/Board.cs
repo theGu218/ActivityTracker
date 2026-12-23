@@ -16,11 +16,18 @@ internal partial class Board : Canvas
     private readonly Overview model;
     private readonly Action<string> edit;
     private readonly Action<DateOnly> select;
+    private readonly Action toggleBrief;
+    private readonly bool expanded;
+    private readonly Row[] listed;
 
-    public Board(Overview report, bool dark, Action<string> editApp, Action<DateOnly> selectDay)
+    public Board(Overview report, bool dark, Action<string> editApp, Action<DateOnly> selectDay,
+        bool briefExpanded, Action toggleBrief)
     {
         Width = W;
         model = report;
+        this.toggleBrief = toggleBrief;
+        expanded = briefExpanded;
+        listed = expanded ? [.. model.SummaryRows, .. model.Brief] : model.SummaryRows;
         night = dark;
         design = report.Data.Display.Layout;
         edit = editApp;
@@ -108,6 +115,12 @@ internal partial class Board : Canvas
         var name = T(row.App,x,y,14,Text,500);
         name.Width = maxWidth;
         name.TextTrimming = TextTrimming.CharacterEllipsis;
+        if (row.Key.Length == 0)
+        {
+            I(expanded ? "\uE70E" : "\uE70D", x-24, y);
+            Hit(x-40,y-16,maxWidth+40,32,"展开或收起其他短时使用",toggleBrief);
+            return;
+        }
         Logo(row.Key,x-24,y);
         Hit(x-40,y-16,maxWidth+40,32,row.App+"  ·  "+row.Category+"  ·  编辑名称和分类",()=>edit(row.Key));
     }

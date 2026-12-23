@@ -53,7 +53,7 @@ internal partial class Board
         Mid($"闲置  {model.Idle}", x + 96, 416, 15, Text, 550);
         Mid(timed ? "灰色区域含闲置和未记录时段" : "按记录总时长显示专注占比", x, 457, 13, Hint);
         double top = 30;
-        ListApps("前台专注", model.Focus, model.Rows);
+        ListApps("前台专注", model.Focus, listed);
         Line(528, top - 12, 1050, top - 12);
         top += 24;
         ListApps("后台伴随", "单独计时", model.Companions);

@@ -32,6 +32,8 @@ static class Samples
                     if (n % 3 == 0) Use(rand.Next(3, 10), rand.Next(6, 32));
                 }
             }
+            spans.Add(new("quick.exe", at - 24000, 12000, true));
+            spans.Add(new("peek.exe", at - 11000, 8000, true));
             Use(4, 93); Use(6, 446); Use(1, 842); Switch(18, 0, 1); Use(0, rand.Next(1150, 2000));
             at += 540000; Use(3, 397); Use(1, 1154); Use(2, 847); Switch(9, 2, 3);
             Use(5, 1113); Use(4, 321); Use(1, 623); Use(8, 248); Use(6, 203);

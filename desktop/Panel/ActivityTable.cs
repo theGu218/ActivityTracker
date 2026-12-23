@@ -219,7 +219,10 @@ public partial class Dashboard
         else At(axis, T("组内时长对比", 12, Muted), 1);
         var duration = T("总时长 ↓", 13, Muted, 600); duration.HorizontalAlignment = H.Right;
         At(axis, duration, 2); Axis.Children.Add(axis); AlignHeader();
-        for (int i = 0; i < report.Rows.Length; i++) AddRow(report.Rows[i], i);
+        for (int i = 0; i < report.SummaryRows.Length; i++) AddRow(report.SummaryRows[i], i);
+        if (briefExpanded)
+            for (int i = 0; i < report.Brief.Length; i++)
+                AddRow(report.Brief[i], report.SummaryRows.Length + i, true);
         if (report.Rows.Length == 0)
             Rows.Children.Add(Wrap(T("没有前台使用记录", 14, Muted), Paper, 0, new(22, 18, 0, 18)));
         if (report.Companions.Length > 0) Rows.Children.Add(new Border

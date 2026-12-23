@@ -7,7 +7,7 @@ internal partial class Board
     private void DrawAnalytics()
     {
         Width = 1022;
-        int count = Math.Max(2, Math.Max(model.Rows.Length, model.Companions.Length));
+        int count = Math.Max(2, Math.Max(listed.Length, model.Companions.Length));
         double bottom = 421 + 53 * count;
         Height = bottom + 62;
         Box(0, 0, 616, 328, Layer, 17, Rule);
@@ -19,10 +19,10 @@ internal partial class Board
         T("应用排行", 25, 380, 17, Text, 650, CN);
         T("后台伴随", 660, 380, 17, Text, 650, CN);
         Right("独立计时", 994, 380, 13, Hint);
-        if (model.Rows.Length == 0) T("此时间段暂无专注记录", 25, 432, 14, Hint);
+        if (listed.Length == 0) T("此时间段暂无专注记录", 25, 432, 14, Hint);
         if (model.Companions.Length == 0) T("暂无后台音频或挂机记录", 660, 432, 14, Hint);
         double y = 432;
-        foreach (var row in model.Rows)
+        foreach (var row in listed)
         {
             AppName(row, 65, y, 146);
             Box(220, y - 5, 238, 10, Soft, 5);

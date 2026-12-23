@@ -16,6 +16,8 @@ public sealed class Overview
     public string StandbyTime => Duration(Companions.Where(x => x.Audio == false).Sum(x => x.Duration));
     public bool IsEmpty => Rows.Length + Companions.Length == 0;
     public Row[] Rows { get; }
+    internal Row[] Brief { get; }
+    internal Row[] SummaryRows { get; }
     public Row[] Companions { get; }
     public CategoryTotal[] Categories { get; }
     public double Ratio => Data.Awake == 0 ? 0 : Math.Clamp((double)Data.Focus / Data.Awake, 0, 1);
@@ -44,6 +46,15 @@ public sealed class Overview
             Add(app.Key, app.Standby, [], false);
         }
         Rows = focus.OrderByDescending(x => x.Duration).ToArray();
+        var shortKeys = snapshot.Totals.Where(a => a.ShortOnly).Select(a => a.Key).ToHashSet();
+        Brief = Rows.Where(r => r.Spans.Length > 0
+            ? !UsageThreshold.Qualifies(r.Duration, r.Spans.Max(s => s.Duration))
+            : shortKeys.Contains(r.Key)).ToArray();
+        SummaryRows = Brief.Length == 0 ? Rows : [
+            .. Rows.Except(Brief),
+            new Row("", "其他短时使用", "其他", Brief.Sum(r => r.Duration),
+                Brief.SelectMany(r => r.Spans).OrderBy(s => s.Start).ToArray())
+        ];
         Companions = background.OrderByDescending(x => x.Duration).ToArray();
         Categories = Rows.GroupBy(x => x.Category).Select(g => new CategoryTotal(g.Key, g.Sum(x => x.Duration)))
             .OrderByDescending(x => x.Duration).ToArray();

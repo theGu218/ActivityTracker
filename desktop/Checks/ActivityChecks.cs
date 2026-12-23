@@ -10,6 +10,7 @@ internal static class ActivityChecks
 
     internal static void Run()
     {
+        CheckThresholds();
         var today = DateOnly.FromDateTime(DateTime.Today);
         var yesterday = today.AddDays(-1);
         using var store = new History(":memory:");
@@ -35,5 +36,38 @@ internal static class ActivityChecks
         Check(!restored.Excluded.Contains("explorer.exe") && store.Read(yesterday).Focus == 50000 &&
             store.Report(input with { Display = restored }, new(yesterday, yesterday), day).Focus == 50000,
             "恢复统计的选择能保存，历史原始记录仍在");
+    }
+
+    static void CheckThresholds()
+    {
+        var date = DateOnly.FromDateTime(DateTime.Today);
+        long start = new DateTimeOffset(DateTime.Today).ToUnixTimeMilliseconds();
+        var spans = Enumerable.Range(0, 10).Select(i => new FocusSpan("qq", start + i * 60000, 20000, true)).ToArray();
+        Snapshot Input(FocusSpan[] items) => new(0, 0, false, false, items.Sum(s => s.Duration),
+            items.Sum(s => s.Duration), items) { Range = new(date, date) };
+        var before = new Overview(Input(spans[..8]));
+        var after = new Overview(Input(spans[..9]));
+        var ten = new Overview(Input(spans));
+        Check(before.Brief.Single().Duration == 160000 && before.Data.Focus == 160000 &&
+            after.Brief.Length == 0 && after.Rows.Single().Spans.Length == 9 &&
+            ten.Rows.Single().Duration == 200000 && ten.Rows.Single().Spans.Last().Start == spans.Last().Start,
+            "第九次 20 秒达到门槛，前八段原位显示，第十次继续累计");
+        var boundary = new Overview(Input([new("a.exe", start, 29999, true),
+            new("b.exe", start + 30000, 30000, true), new("b.exe", start + 80000, 1, true)]));
+        Check(boundary.Brief.Single().Key == "a.exe" && boundary.Rows.Single(r => r.Key == "b.exe").Duration == 30001,
+            "单段按毫秒判断，恰好 30 秒达标且保留短段");
+
+        using var store = new History(":memory:");
+        var prior = date.AddDays(-1);
+        foreach (var s in spans[..5]) store.Add(prior, s.Duration, s with { Start = s.Start - 86400000 });
+        foreach (var s in spans[..5]) store.Add(date, s.Duration, s);
+        store.Add(date, 15000, new("test.exe", start + 600000, 15000, true));
+        store.Flush();
+        store.Add(date, 15000, new("test.exe", start + 615000, 15000, false));
+        var range = new Period(prior, date);
+        Overview Both() => new(store.Report(Input([]), range, store.Read(date)));
+        Check(Both().Brief.Single().Key == "qq", "不同日期不拼门槛，落盘前后同一次使用合并判断");
+        store.Flush();
+        Check(Both().Brief.Single().Key == "qq", "多日报表落盘后结果相同");
     }
 }

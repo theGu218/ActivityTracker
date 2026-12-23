@@ -9,7 +9,19 @@ public enum ActionId : byte { Read, Pause, Resume, Show, Exit, SetAllowlist, Rep
 public record DeletionImpact(DateOnly Cutoff, DateOnly? First, DateOnly? Last, int Count);
 public record Period(DateOnly First, DateOnly Last);
 public record DailyFocus(DateOnly Day, long Focus);
-public record AppTotal(string Key, long Focus, long Audio, long Standby);
+public record AppTotal(string Key, long Focus, long Audio, long Standby)
+{
+    [System.Text.Json.Serialization.JsonInclude]
+    internal bool ShortOnly { get; init; }
+}
+
+internal static class UsageThreshold
+{
+    internal const long Continuous = 30_000, Daily = 180_000;
+
+    internal static bool Qualifies(long total, long longest) => total >= Daily || longest >= Continuous;
+}
+
 public record AppLabel(string Name, string Category);
 public record DisplayOptions
 {

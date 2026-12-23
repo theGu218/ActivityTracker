@@ -45,6 +45,14 @@ static partial class Program
             double y = view.Axis.TranslatePoint(new(), view.Root).Y;
             view.Scroll.ScrollToBottom();
             Save("scrolled");
+            var count = view.Rows.Children.Count;
+            Button Group() => view.Rows.Children.OfType<Border>().Select(b => b.Child).OfType<Button>()
+                .Single(b => System.Windows.Automation.AutomationProperties.GetName(b).Contains("其他短时使用"));
+            Click(Group());
+            Save("brief");
+            Require(view.Rows.Children.Count == count + 2, "展开两项短时使用");
+            Click(Group());
+            Require(view.Rows.Children.Count == count, "收起短时应用");
             Require(view.Scroll.VerticalOffset > 0 && view.Axis.TranslatePoint(new(), view.Root).Y == y, "固定表头");
             view.Scroll.ScrollToTop();
             Click(FirstRow());

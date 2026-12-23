@@ -126,15 +126,23 @@ public sealed partial class History
                 Spans = spans, Background = day.Background.Where(s => !hidden.Contains(s.App)).ToArray() };
         }
 
+        // 多日总量用于排行，资格按每一天判断。未落盘的尾段可能和库中上一段连续。
+        HashSet<string> qualified = [];
+        using var continuous = Command("""
+            SELECT DISTINCT app FROM segments WHERE day BETWEEN @p0 AND @p1 AND duration >= @p2
+            """, range.First, range.Last, UsageThreshold.Continuous);
+        using (var reader = continuous.ExecuteReader())
+            while (reader.Read()) qualified.Add(reader.GetString(0));
         Dictionary<string, AppTotal> apps = [];
         using var totals = Command("""
-            SELECT app,SUM(focus),SUM(audio),SUM(standby) FROM usage
+            SELECT app,SUM(focus),SUM(audio),SUM(standby),MAX(focus) FROM usage
             WHERE day BETWEEN @p0 AND @p1 GROUP BY app
             """, range.First, range.Last);
         using (var reader = totals.ExecuteReader())
             while (reader.Read())
             {
                 var app = reader.GetString(0);
+                if (reader.GetInt64(4) >= UsageThreshold.Daily) qualified.Add(app);
                 Add(app, reader.GetInt64(1), reader.GetInt64(2), reader.GetInt64(3));
             }
         void Add(string app, long focus, long audio, long standby)
@@ -146,11 +154,19 @@ public sealed partial class History
         foreach (var (date, delta) in pending)
         {
             if (date < range.First || date > range.Last) continue;
+            if (delta.Spans.Count > 0)
+            {
+                var day = date == today.Date ? today : Read(date);
+                foreach (var group in day.Spans.GroupBy(s => s.App))
+                    if (UsageThreshold.Qualifies(group.Sum(s => s.Duration), group.Max(s => s.Duration)))
+                        qualified.Add(group.Key);
+            }
             foreach (var span in delta.Spans) Add(span.App, span.Duration, 0, 0);
             foreach (var span in delta.Background)
                 Add(span.App, 0, span.Audio ? span.Duration : 0, span.Audio ? 0 : span.Duration);
         }
         return snapshot with { Range = range, Trend = trend, Awake = awake,
-            Focus = apps.Values.Sum(x => x.Focus), Totals = apps.Values.ToArray(), Spans = [], Background = [] };
+            Focus = apps.Values.Sum(x => x.Focus), Spans = [], Background = [],
+            Totals = apps.Values.Select(x => x with { ShortOnly = x.Focus > 0 && !qualified.Contains(x.Key) }).ToArray() };
     }
 }

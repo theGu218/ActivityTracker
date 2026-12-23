@@ -18,7 +18,17 @@ public partial class Dashboard : Window
     private Period? custom;
     private DateOnly? anchor;
     private (int, bool, int)? navigation;
-    private bool dark;
+    private bool dark, briefExpanded;
+
+    private void ToggleBrief()
+    {
+        briefExpanded = !briefExpanded;
+        if (report.Data.Display.Layout == 0) Table();
+        else RenderBoard();
+    }
+
+    private void RenderBoard() =>
+        Host.Child = new Board(report, dark, EditApp, SelectDay, briefExpanded, ToggleBrief);
     private static DateOnly Now => DateOnly.FromDateTime(DateTime.Today);
 
     public Dashboard()
@@ -225,6 +235,7 @@ public partial class Dashboard : Window
         var next = new Overview(snapshot);
         if (next.Range != model?.Range || snapshot.Display.Layout != model?.Data.Display.Layout)
         {
+            briefExpanded = false;
             zoom = offset = 0;
             Scroll.ScrollToTop();
             Overlay.Visibility = Visibility.Collapsed;
@@ -274,7 +285,7 @@ public partial class Dashboard : Window
         else
         {
             Rows.Children.Clear();
-            Host.Child = new Board(next, dark, EditApp, SelectDay);
+            RenderBoard();
         }
     }
 
