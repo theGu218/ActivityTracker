@@ -1,55 +1,86 @@
+using System.IO;
 using System.Windows;
+using System.Windows.Controls;
 using System.Windows.Media;
 using System.Windows.Media.Imaging;
-using System.IO;
 
 namespace ActivityTracker;
 
-partial class Review
+// 仅在隔离管道上运行正式看板，验证过程不连接真实托盘。
+static partial class Program
 {
     [STAThread]
-    static void Main(string[] args)
+    static void Main()
     {
-        var app = new Application();
-        var view = new Review();
-        if (!args.Contains("--verify")) { app.Run(view); return; }
+        Environment.SetEnvironmentVariable("ACTIVITYTRACKER_CHECK", Guid.NewGuid().ToString("N"));
+        Require(Bridge.CheckId != Guid.Empty, "验证实例必须隔离");
+        var app = new Application { ShutdownMode = ShutdownMode.OnExplicitShutdown };
         var output = Directory.CreateDirectory(Path.Combine(AppContext.BaseDirectory, "verification", Guid.NewGuid().ToString("N")));
         var result = Path.Combine(output.FullName, "result.txt");
-        view.ShowInTaskbar = false; view.ShowActivated = false; view.WindowStartupLocation = WindowStartupLocation.Manual;
-        view.Left = -31000; view.Top = -31000;
-        view.Loaded += (_, _) => view.Dispatcher.InvokeAsync(() =>
+        app.Startup += async (_, _) =>
         {
-            try { view.Verify(output.FullName); File.WriteAllText(result, "通过"); }
-            catch (Exception e) { File.WriteAllText(result, e.ToString()); Environment.ExitCode = 1; }
-            finally { view.Close(); }
-        });
-        app.Run(view);
+            try
+            {
+                VerifyDensity();
+                await VerifyDashboard(output.FullName);
+                File.WriteAllText(result, "通过");
+                app.Shutdown(0);
+            }
+            catch (Exception e)
+            {
+                File.WriteAllText(result, e.ToString());
+                app.Shutdown(1);
+            }
+        };
+        Environment.ExitCode = app.Run();
     }
 
-    void Verify(string output)
+    static void Require(bool ok, string step)
     {
-        void Require(bool ok, string step) { if (!ok) throw new Exception(step); }
-        void Capture(string file)
-        {
-            Root.UpdateLayout();
-            var bmp = new RenderTargetBitmap((int)Root.ActualWidth, (int)Root.ActualHeight, 96, 96, PixelFormats.Pbgra32);
-            bmp.Render(Root);
-            var encoder = new PngBitmapEncoder(); encoder.Frames.Add(BitmapFrame.Create(bmp));
-            using var stream = File.Create(Path.Combine(output, file + ".png")); encoder.Save(stream);
-        }
+        if (!ok) throw new Exception(step);
+    }
+
+    static void Click(Button button)
+    {
+        Require(button.IsEnabled && button.IsVisible, $"按钮不可用 {button.ToolTip}");
+        button.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+    }
+
+    static async Task Until(Func<bool> done, string step)
+    {
+        for (int i = 0; i < 250 && !done(); i++) await Task.Delay(20);
+        Require(done(), step);
+    }
+
+    static void Capture(Dashboard view, string output, string file)
+    {
+        var root = view.Root;
+        root.UpdateLayout();
+        var bmp = new RenderTargetBitmap((int)root.ActualWidth, (int)root.ActualHeight, 96, 96, PixelFormats.Pbgra32);
+        bmp.Render(root);
+        var encoder = new PngBitmapEncoder();
+        encoder.Frames.Add(BitmapFrame.Create(bmp));
+        using var stream = File.Create(Path.Combine(output, file + ".png"));
+        encoder.Save(stream);
+    }
+
+    static void VerifyDensity()
+    {
         for (int i = 0; i < 50; i++)
         {
-            var d = Today.AddDays(-i); var s = Samples.Load(d, d);
+            var d = DateOnly.FromDateTime(DateTime.Today).AddDays(-i); var s = Samples.Load(d, d);
             var a = new DateTimeOffset(d.ToDateTime(new TimeOnly(8, 0))).ToUnixTimeMilliseconds();
             foreach (var r in s.Rows.Concat(s.Companions))
             {
+                var hours = HourlyUsage.Split(d, r.Spans);
+                Require(hours.Length == 24 && hours.Sum() == r.Duration, "每小时合计应与单日总时长一致");
                 for (int z = 0; z <= 4; z++)
                 {
                     long sum = 0;
                     for (int k = 0; k < (1 << z); k++)
                     {
                         var size = 32400000L >> z;
-                        var groups = Density.Cells(r.Spans, a + size * k, a + size * (k + 1), CellCount(z)).ToArray();
+                        var groups = Density.Cells(r.Spans, a + size * k, a + size * (k + 1), 60).ToArray();
                         Require(groups.All(c => c.Used > 0 && c.Used <= c.Until - c.At), "时间格越界");
                         sum += groups.Sum(c => c.Used);
                     }
@@ -57,15 +88,5 @@ partial class Review
                 }
             }
         }
-        Capture("today");
-        var origin = Axis.TranslatePoint(new(), Root).Y;
-        Scroll.ScrollToBottom(); Capture("scrolled"); Require(Scroll.VerticalOffset > 0 && Axis.TranslatePoint(new(), Root).Y == origin, "固定表头");
-        Scroll.ScrollToTop(); SetZoom(2); Capture("zoom"); SetZoom(0);
-        ShowDetails(report.Rows[0], Colors[0]); Capture("detail"); Overlay.Visibility = Visibility.Collapsed;
-        Theme(); Capture("dark");
-        ranked = true; Table(); Capture("ranked");
-        period = 1; LoadData(); Move(-1); Require(first.DayOfWeek == DayOfWeek.Monday && last.DayNumber - first.DayNumber == 6, "周");
-        period = 2; LoadData(); Move(-1); Require(first.Day == 1 && last.AddDays(1).Day == 1, "月");
-        Width = 880; Height = 610; period = 0; ranked = false; LoadData(); Capture("small");
     }
 }

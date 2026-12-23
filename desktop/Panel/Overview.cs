@@ -62,7 +62,7 @@ public sealed class Overview
             "steam" => "Steam", "mumu" => "MuMu 模拟器", "notepad.exe" => "记事本",
             "activitytracker.panel.exe" => "ActivityTracker", "firefox.exe" => "Firefox",
             "pycharm64.exe" => "PyCharm", "qqmusic.exe" => "QQ 音乐",
-            _ => key.EndsWith(".exe", StringComparison.OrdinalIgnoreCase) ? key[..^4] : key
+            _ => AppBadges.FriendlyName(key) ?? (key.EndsWith(".exe", StringComparison.OrdinalIgnoreCase) ? key[..^4] : key)
         };
         string category = key switch
         {

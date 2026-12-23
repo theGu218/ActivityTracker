@@ -15,6 +15,19 @@ Check(day.Awake == 1000 && day.Focus == 500 && day.Spans.Single().App == "code.e
       "达到闲置阈值时只计入前半秒");
 
 var midnight = noon.AddHours(12);
+long origin = new DateTimeOffset(noon.Date).ToUnixTimeMilliseconds();
+const long minute = 60000, hour = 60 * minute;
+var selected = DateOnly.FromDateTime(noon);
+var hourly = HourlyUsage.Split(selected, [
+    new(origin - 500, 1000), new(origin + 10 * hour + 50 * minute, 20 * minute),
+    new(origin + 11 * hour + 15 * minute, 135 * minute), new(origin + 24 * hour - 250, 750)]);
+Check(hourly.Length == 24 && hourly[0] == 500 && hourly[23] == 250 &&
+      hourly[10] == 10 * minute && hourly[11] == 55 * minute && hourly[12] == hour &&
+      hourly[13] == 30 * minute && hourly.Sum() == 155 * minute + 750,
+      "分时统计按整点拆段，合并同小时记录并排除跨日部分");
+Check(HourlyUsage.Split(selected, []).All(v => v == 0) &&
+      HourlyUsage.Split(selected, [new(origin, 24 * hour)]).All(v => v == hour),
+      "空白日和连续全天都保留 24 格，整点不重复计入");
 ledger.Observe(midnight.AddMilliseconds(-500), 9000, new("code.exe", 0));
 ledger.Observe(midnight.AddMilliseconds(500), 10000, new("code.exe", 1000));
 Check(ledger.Today.Focus == 500 && !ledger.Today.Spans.Single().NewUse,
