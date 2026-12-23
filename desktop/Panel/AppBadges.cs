@@ -5,7 +5,7 @@ using ShapePath = System.Windows.Shapes.Path;
 
 namespace ActivityTracker;
 
-partial class Review
+internal static class AppBadges
 {
     // 只给试用窗口补充显示信息。分组、时长和用户标签仍由原报表决定。
     record Badge(string? Name, string Color, string Symbol);
@@ -51,38 +51,26 @@ partial class Review
         ["calc.exe"] = new("计算器", "#436180", "\uE8EF")
     };
 
-    static Overview PreviewReport(Snapshot snapshot)
-    {
-        var model = new Overview(snapshot);
-        void Rename(Row[] rows)
-        {
-            for (int i = 0; i < rows.Length; i++)
-            {
-                var row = rows[i];
-                if (Badges.GetValueOrDefault(row.Key)?.Name is string name &&
-                    string.IsNullOrWhiteSpace(snapshot.Display.Labels.GetValueOrDefault(row.Key)?.Name))
-                    rows[i] = row with { App = name };
-            }
-        }
-        Rename(model.Rows);
-        Rename(model.Companions);
-        return model;
-    }
+    internal static string? FriendlyName(string key) => Badges.GetValueOrDefault(key)?.Name;
 
-    static FrameworkElement Logo(string key)
+    internal static FrameworkElement Logo(string key)
     {
+        static SolidColorBrush B(string color) => new((Color)ColorConverter.ConvertFromString(color));
+        static Border Tile(UIElement child, string color) => new()
+        {
+            Child = child, Background = B(color), CornerRadius = new(7),
+            Width = 27, Height = 27, VerticalAlignment = VerticalAlignment.Center
+        };
         int index = AppArt.Index(key);
         if (index >= 0) return AppArt.Create(index, 27);
         var badge = Badges.GetValueOrDefault(key) ?? DefaultBadge;
         // 单个字符使用系统图标字体，其余符号使用内置矢量路径。
         if (key != "explorer.exe" && badge.Symbol.Length == 1)
         {
-            var glyph = T(badge.Symbol, 16, "#FFFFFF");
+            var glyph = new TextBlock { Text = badge.Symbol, FontSize = 16, Foreground = Brushes.White, VerticalAlignment = VerticalAlignment.Center };
             glyph.HorizontalAlignment = HorizontalAlignment.Center;
-            glyph.FontFamily = Symbols;
-            var tile = Wrap(glyph, badge.Color, 7, new(0));
-            tile.Width = tile.Height = 27;
-            return tile;
+            glyph.FontFamily = new FontFamily("Segoe Fluent Icons, Segoe MDL2 Assets");
+            return Tile(glyph, badge.Color);
         }
         var canvas = new Canvas { Width = 27, Height = 27, VerticalAlignment = VerticalAlignment.Center };
         void Draw(string color, string path) =>
@@ -95,6 +83,6 @@ partial class Review
             return canvas;
         }
         Draw("#FFFFFF", badge.Symbol);
-        return Wrap(canvas, badge.Color, 7, new(0));
+        return Tile(canvas, badge.Color);
     }
 }

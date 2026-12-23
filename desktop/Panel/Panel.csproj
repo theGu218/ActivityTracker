@@ -7,6 +7,7 @@
   <ItemGroup>
     <PackageReference Include="Microsoft.Data.Sqlite" Version="10.0.16" />
     <InternalsVisibleTo Include="Checks" />
+    <InternalsVisibleTo Include="TimelinePreview" />
     <ProjectReference Include="../Core/Core.csproj" />
   </ItemGroup>
 </Project>

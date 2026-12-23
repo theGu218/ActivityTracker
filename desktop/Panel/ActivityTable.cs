@@ -9,25 +9,22 @@ using V = System.Windows.VerticalAlignment;
 
 namespace ActivityTracker;
 
-partial class Review : Window
+public partial class Dashboard
 {
-    static DateOnly Today => DateOnly.FromDateTime(DateTime.Today);
     static readonly string[] Colors = ["#188C80", "#527BE5", "#9864D9", "#E19A33", "#DD6D6F", "#5188AB", "#4CA498", "#AA66A4", "#6172BA", "#867660"];
     static readonly string[] Pastel = ["#4FD1BF", "#88AAFF", "#BD93FF", "#F3BC6F", "#F59398", "#79B6DB", "#72C5B1", "#D995DB", "#A0ACFF", "#DED091"];
     static readonly FontFamily Symbols = new("Segoe Fluent Icons, Segoe MDL2 Assets");
-    DateOnly day = Today;
-    int period, zoom, offset;
-    bool ranked, dark;
-    Overview report = null!;
-    DateOnly first, last;
+    int zoom, offset;
+    bool ranked;
+    Overview report => model!;
+    DateOnly first => report.Range.First;
+    DateOnly last => report.Range.Last;
     long start, span;
-    static int CellCount(int level) => level < 2 ? 54 : 45;
-    int Cells => live ? 60 : CellCount(zoom);
-    int Ticks => live ? 6 : zoom == 0 ? 9 : 6;
-    bool Time => period == 0 && !ranked;
+    const int Cells = 60, Ticks = 6;
+    bool Time => report.Single && !ranked;
     string Ink => dark ? "#ECF1FA" : "#17273B";
     string Muted => dark ? "#A5B4C8" : "#586C84";
-    string Accent => dark ? "#61D9C4" : "#00796A";
+    string Accent => Settings.ColorFor(model?.Data.Display.Hue ?? 0, dark);
     string Rule => dark ? "#2D3C51" : "#E6ECF2";
     string Paper => dark ? "#192435" : "#FFFFFF";
     string Soft => dark ? "#243349" : "#EDF2F7";
@@ -90,9 +87,8 @@ partial class Review : Window
         }
         return Wrap(host, Soft, 9, new(3));
     }
-    public Review(bool connect = false)
+    void InitializeTimeline()
     {
-        InitializeComponent();
         Icon = new DrawingImage(new DrawingGroup
         {
             Children ={
@@ -102,73 +98,15 @@ partial class Review : Window
         }
         });
         Overlay.IsVisibleChanged += (_, _) => KeyboardNavigation.SetTabNavigation(OverviewPage, Overlay.IsVisible ? KeyboardNavigationMode.None : KeyboardNavigationMode.Continue);
-        PreviewKeyDown += (_, e) => { if (e.Key == System.Windows.Input.Key.Escape) Overlay.Visibility = Visibility.Collapsed; };
         Rows.SizeChanged += (_, _) => AlignHeader();
-        timer.Tick += OnTick;
-        Closed += (_, _) => { closed = true; timer.Stop(); };
-        // 等待窗口加载完成再异步查询，确保回到界面线程更新控件。
-        if (connect) Loaded += (_, _) => Connect();
-        else LoadData();
     }
-    void LoadData()
+
+    void RenderTimeline()
     {
-        first = period switch { 1 => day.AddDays(-((int)day.DayOfWeek + 6) % 7), 2 => new(day.Year, day.Month, 1), _ => day };
-        last = period switch { 1 => first.AddDays(6), 2 => first.AddMonths(1).AddDays(-1), _ => first };
-        if (last > Today) last = Today;
-        followToday = last == Today;
-        zoom = offset = 0;
-        Scroll.ScrollToTop();
-        if (!live)
-        {
-            report = Samples.Load(first, last);
-            Render();
-            return;
-        }
-        report = new Overview(new Snapshot(0, 0, false, false, 0, 0, []) { Range = new(first, last) });
-        status = "正在读取托盘数据…";
-        ready = false;
-        Render();
-        Refresh();
-    }
-    void Move(int d)
-    {
-        day = period switch { 1 => first.AddDays(d * 7), 2 => first.AddMonths(d), _ => day.AddDays(d) };
-        if (day > Today) day = Today;
-        LoadData();
-    }
-    void Theme() { dark = !dark; Render(); }
-    void Render()
-    {
-        Resources["Ink"] = B(Ink); Resources["Muted"] = B(Muted); Resources["Paper"] = B(Paper); Resources["Rule"] = B(Rule);
-        Resources["Back"] = B(dark ? "#101A29" : "#F4F7FB");
-        Resources["Subtle"] = B(dark ? "#1F2D41" : "#F8FAFD");
-        Resources["Hover"] = B(dark ? "#15D5E8FF" : "#0D25456B");
-        foreach (Panel p in new Panel[] { Tools, Dates, Periods, Stats, Actions, Axis, Rows, Key }) p.Children.Clear();
-        if (live)
-        {
-            Tools.Children.Add(T(status, 13, Muted));
-            Tools.Children.Add(Space(10));
-            Tools.Children.Add(IconButton("\uE72C", "刷新托盘报表", Refresh));
-        }
-        else
-        {
-            Tools.Children.Add(T("示例数据", 12, Muted));
-            Tools.Children.Add(Space(10));
-            Tools.Children.Add(Btn(T("连接托盘", 13, Accent, 600), "只读查看本机记录", Connect));
-        }
-        Tools.Children.Add(Space(16));
-        Tools.Children.Add(IconButton(dark ? "\uE706" : "\uE708", dark ? "切换到浅色" : "切换到深色", Theme));
-        string heading = period switch { 1 => last == Today ? "本周" : "周概览", 2 => last == Today ? "本月" : "月概览", _ => day == Today ? "今天" : day == Today.AddDays(-1) ? "昨天" : "每日概览" };
-        Dates.Children.Add(T(heading, 26, Ink, 700)); Dates.Children.Add(Space(16));
-        string date = period == 0 ? $"{day:yyyy年M月d日}  周" + "日一二三四五六"[(int)day.DayOfWeek] : $"{first:yyyy.MM.dd}  –  {last:yyyy.MM.dd}";
-        Dates.Children.Add(T(date, 14, Muted, 500)); Dates.Children.Add(Space(10));
-        Dates.Children.Add(IconButton("\uE76B", "上一段", () => Move(-1)));
-        Dates.Children.Add(IconButton("\uE76C", "下一段", () => Move(1), last < Today));
-        if (last < Today) Dates.Children.Add(Btn(T("回到今天", 13, Accent, 600), "回到今天", () => { day = Today; period = 0; LoadData(); }));
-        Periods.Children.Add(Segment(["日", "周", "月"], period, i => { period = i; LoadData(); }));
-        Stat("前台使用", ready ? report.Focus : "—", Accent, "\uE7F4");
-        Stat("闲置时间", ready ? report.Idle : "—", Ink, "\uE916");
-        Stat("记录总时长", ready ? report.Awake : "—", Ink, "\uE823");
+        Stats.Children.Clear();
+        Stat("前台使用", report.Focus, Accent, "\uE7F4");
+        Stat("闲置时间", report.Idle, Ink, "\uE916");
+        Stat("记录总时长", report.Awake, Ink, "\uE823");
         Stat("使用占比", report.Data.Awake > 0 ? report.Ratio.ToString("P0") : "—", Ink, null);
         Table();
     }
@@ -226,22 +164,21 @@ partial class Review : Window
     void Table()
     {
         foreach (Panel p in new Panel[] { Actions, Axis, Rows, Key }) p.Children.Clear();
-        var (origin, length) = live ? LiveBounds(report) :
-            (new DateTimeOffset(first.ToDateTime(new TimeOnly(8, 0))).ToUnixTimeMilliseconds(), 9 * 3600000L);
-        span = length >> zoom;
-        start = origin + offset * span / 2;
         Actions.Children.Add(T("应用活动", 18, Ink, 650));
         if (report.IsEmpty)
         {
-            var message = ready ? "这段时间暂无应用记录" : status;
+            var message = "这段时间暂无应用记录";
             Rows.Children.Add(Wrap(T(message, 15, Muted), Paper, 0, new(22, 30, 0, 30)));
             return;
         }
-        if (period == 0)
+        if (report.Single)
         {
             Right(Actions, Segment(["时间轴", "按时长"], ranked ? 1 : 0, i => { ranked = i == 1; Table(); }));
             if (Time)
             {
+                var (origin, length) = LiveBounds(report);
+                span = length >> zoom;
+                start = origin + offset * span / 2;
                 var line = Line();
                 if (zoom > 0) line.Children.Add(IconButton("\uE76B", "向前半屏", () => { offset--; Table(); }, offset > 0));
                 line.Children.Add(IconButton("\uE921", "缩小", () => SetZoom(zoom - 1), zoom > 0));
@@ -283,7 +220,7 @@ partial class Review : Window
             Child = T("后台伴随    ·    单独计时，不计入前台使用", 13, Muted, 600)
         });
         foreach (var r in report.Companions) AddRow(r, r.Audio == true ? 1 : 2);
-        Key.Children.Add(T(live && !report.Single ? "点击应用，选择日期查看明细" : "点击应用查看时段明细", 12, Muted));
+        Key.Children.Add(T(!report.Single ? "点击应用，选择日期查看明细" : "点击应用查看时段明细", 12, Muted));
         if (Time)
         {
             double step = span / (Cells * 1000.0);

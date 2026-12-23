@@ -16,11 +16,8 @@ internal partial class Board : Canvas
     private readonly Overview model;
     private readonly Action<string> edit;
     private readonly Action<DateOnly> select;
-    private readonly int zoom;
-    private readonly long? center;
 
-    public Board(Overview report, bool dark, Action<string> editApp, Action<DateOnly> selectDay,
-                 int level = 0, long? centerTime = null)
+    public Board(Overview report, bool dark, Action<string> editApp, Action<DateOnly> selectDay)
     {
         Width = W;
         model = report;
@@ -28,13 +25,10 @@ internal partial class Board : Canvas
         design = report.Data.Display.Layout;
         edit = editApp;
         select = selectDay;
-        zoom = level;
-        center = centerTime;
         TextOptions.SetTextFormattingMode(this, TextFormattingMode.Ideal);
         TextOptions.SetTextRenderingMode(this, TextRenderingMode.Grayscale);
         if (design == 1) DrawAnalytics();
-        else if (design == 2) DrawClock();
-        else DrawTimeline();
+        else DrawClock();
     }
 
     string Paper => night ? "#151C28" : "#FFFFFF";

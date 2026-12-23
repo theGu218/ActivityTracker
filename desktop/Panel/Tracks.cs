@@ -7,7 +7,7 @@ using V = System.Windows.VerticalAlignment;
 
 namespace ActivityTracker;
 
-partial class Review
+public partial class Dashboard
 {
     void AddRow(Row row, int index)
     {
@@ -15,7 +15,7 @@ partial class Review
         var line = Columns(); line.Height = 53;
         var title = T(row.App, 14, Ink, 550); title.MaxWidth = row.Audio.HasValue ? 107 : 143;
         title.ToolTip = row.App;
-        var name = Line(Logo(row.Key), Space(12), title);
+        var name = Line(AppBadges.Logo(row.Key), Space(12), title);
         if (row.Audio != null) name.Children.Add(T(row.Audio.Value ? "  音频" : "  挂机", 12, Muted));
         line.Children.Add(name);
         var total = T(Overview.Duration(row.Duration), 15, Ink, 600); total.HorizontalAlignment = H.Right;
@@ -71,10 +71,15 @@ partial class Review
         var close = IconButton("\uE711", "关闭明细", () => Overlay.Visibility = Visibility.Collapsed);
         var head = new DockPanel();
         Right(head, close);
+        Right(head, IconButton("\uE70F", "编辑名称和分类", () =>
+        {
+            Overlay.Visibility = Visibility.Collapsed;
+            EditApp(row.Key);
+        }));
         var name = T(row.App, 18, Ink, 600);
         name.MaxWidth = 267;
         name.ToolTip = row.App;
-        head.Children.Add(Line(Logo(row.Key), Space(10), name));
+        head.Children.Add(Line(AppBadges.Logo(row.Key), Space(10), name));
         DockTop(Details, head);
         string dates = dateOfRow?.ToString("M月d日") ?? (first == last ? $"{first:M月d日}" : $"{first:M月d日} – {last:M月d日}");
         var info = T($"{row.Category}    /    {(row.Audio == null ? "前台使用" : row.Audio.Value ? "后台音频" : "后台挂机")}    /    {dates}", 13, Muted);
@@ -89,7 +94,7 @@ partial class Review
             DockTop(Details, T("未获取当天报表，请返回后重试", 14, Muted));
             return;
         }
-        bool chooseDay = live && !report.Single && dateOfRow == null;
+        bool chooseDay = !report.Single && dateOfRow == null;
         string subtitle = chooseDay ? "所选日期合计" : $"共 {row.Spans.Length} 段";
         DockTop(Details, Wrap(Stack(T(Overview.Duration(row.Duration), 30, Accent, 600), T(subtitle, 13, Muted)), Soft, 10, new(16)));
         if (chooseDay)
@@ -105,7 +110,7 @@ partial class Review
         {
             var rowLine = new DockPanel();
             Right(rowLine, T(Overview.Duration(bar.Duration), 13, Ink, 600));
-            string date = period == 0 ? "" : DateTimeOffset.FromUnixTimeMilliseconds(bar.Start).ToLocalTime().ToString("MM/dd   ");
+            string date = report.Single ? "" : DateTimeOffset.FromUnixTimeMilliseconds(bar.Start).ToLocalTime().ToString("MM/dd   ");
             rowLine.Children.Add(T($"{date}{Clock(bar.Start, true)} – {Clock(bar.Start + bar.Duration, true)}", 13, Muted));
             items.Children.Add(new Border { BorderThickness = new(0, 0, 0, 1), BorderBrush = B(Rule), Child = rowLine, Padding = new(0, 10, 10, 10) });
         }

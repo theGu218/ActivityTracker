@@ -1,6 +1,5 @@
 using System.IO;
 using System.Windows;
-using System.Windows.Automation;
 using System.Windows.Controls;
 using System.Windows.Input;
 using System.Windows.Media;
@@ -15,9 +14,9 @@ public partial class Dashboard : Window
     private readonly DispatcherTimer timer = new() { Interval = TimeSpan.FromSeconds(3) };
     private readonly SemaphoreSlim requests = new(1);
     private Overview? model;
-    private int failures, period, zoom;
-    private long? center;
+    private int failures, period;
     private Period? custom;
+    private DateOnly? anchor;
     private (int, bool, int)? navigation;
     private bool dark;
     private static DateOnly Now => DateOnly.FromDateTime(DateTime.Today);
@@ -25,6 +24,7 @@ public partial class Dashboard : Window
     public Dashboard()
     {
         InitializeComponent();
+        InitializeTimeline();
         ShowActivated = Bridge.CheckId == Guid.Empty;
         Toggle.IsEnabled = Theme.IsEnabled = false;
         Palette(0, false);
@@ -45,7 +45,7 @@ public partial class Dashboard : Window
         };
         timer.Tick += async (_, _) =>
         {
-            if (IsEnabled && !editing && !exiting && requests.CurrentCount > 0) await Refresh();
+            if (!Overlay.IsVisible && WindowState != WindowState.Minimized && IsEnabled && !editing && !exiting && requests.CurrentCount > 0) await Refresh();
         };
         Closing += OnClosing;
         Closed += (_, _) =>
@@ -56,7 +56,12 @@ public partial class Dashboard : Window
         };
         PreviewKeyDown += (_, e) =>
         {
-            int index = (int)e.Key - (int)Key.D1;
+            if (Overlay.IsVisible)
+            {
+                if (e.Key == System.Windows.Input.Key.Escape) Overlay.Visibility = Visibility.Collapsed;
+                return;
+            }
+            int index = (int)e.Key - (int)System.Windows.Input.Key.D1;
             if (Keyboard.Modifiers != ModifierKeys.Control || index < 0 || index >= LayoutNames.Length) return;
             e.Handled = true;
             ChooseLayout(index);
@@ -96,12 +101,15 @@ public partial class Dashboard : Window
 
     private Period SelectedRange()
     {
-        var day = Now;
+        var day = anchor ?? Now;
+        var monday = day.AddDays(-((int)day.DayOfWeek + 6) % 7);
+        var month = new DateOnly(day.Year, day.Month, 1);
+        DateOnly Through(DateOnly end) => end > Now ? Now : end;
         return period switch
         {
-            1 => new(day.AddDays(-((int)day.DayOfWeek + 6) % 7), day),
-            2 => new(new(day.Year, day.Month, 1), day),
-            3 => new(DateOnly.MinValue, day),
+            1 => new(monday, Through(monday.AddDays(6))),
+            2 => new(month, Through(month.AddMonths(1).AddDays(-1))),
+            3 => new(DateOnly.MinValue, Now),
             4 when custom != null => custom,
             _ => new(day, day)
         };
@@ -109,6 +117,7 @@ public partial class Dashboard : Window
 
     private async void OnPeriod(object sender, RoutedEventArgs e)
     {
+        anchor = null;
         period = int.Parse((string)((Button)sender).Tag);
         await ChangeRange();
     }
@@ -117,6 +126,7 @@ public partial class Dashboard : Window
     {
         var range = Editors.Dates(this, model?.Range ?? SelectedRange());
         if (range == null) return;
+        anchor = null;
         custom = range;
         period = 4;
         await ChangeRange();
@@ -124,6 +134,7 @@ public partial class Dashboard : Window
 
     private async void SelectDay(DateOnly day)
     {
+        anchor = null;
         custom = new(day, day);
         period = day == Now ? 0 : 4;
         await ChangeRange();
@@ -131,30 +142,22 @@ public partial class Dashboard : Window
 
     private Task ChangeRange()
     {
-        zoom = 0;
-        center = null;
         Scroller.ScrollToHome();
         return Refresh();
     }
 
-    private void OnZoom(object sender, RoutedEventArgs e)
+    private async void OnMove(object sender, RoutedEventArgs e)
     {
         if (model == null) return;
-        var (a, b) = Board.Bounds(model);
-        long half = (b - a) >> (zoom + 1);
-        switch ((string)((Button)sender).Tag)
+        int direction = int.Parse((string)((Button)sender).Tag);
+        if (period is 1 or 2)
         {
-            case "left": center = Math.Max(a + half, (center ?? b - half) - half); break;
-            case "right": center = Math.Min(b - half, (center ?? b - half) + half); break;
-            case "in": zoom = Math.Min(5, zoom + 1); break;
-            case "out": if (zoom > 0 && --zoom == 0) center = null; break;
+            var start = period == 1 ? first.AddDays(direction * 7) : first.AddMonths(direction);
+            var end = period == 1 ? start.AddDays(6) : start.AddMonths(1).AddDays(-1);
+            anchor = end >= Now ? null : start;
+            await ChangeRange();
         }
-        if (center.HasValue)
-        {
-            half = (b - a) >> (zoom + 1);
-            center = Math.Clamp(center.Value, a + half, b - half);
-        }
-        RenderBoard();
+        else if (model.Single) SelectDay(first.AddDays(direction));
     }
 
     private void EditList() => OpenSettings(3, 1);
@@ -194,8 +197,9 @@ public partial class Dashboard : Window
                     return;
                 }
             }
-            var snapshot = await Bridge.Send(ActionId.Report, 5500, range: SelectedRange());
-            if (!IsLoaded) return;
+            var range = SelectedRange();
+            var snapshot = await Bridge.Send(ActionId.Report, 5500, range: range);
+            if (!IsLoaded || range != SelectedRange()) return;
             failures = 0;
             if (snapshot.SettingsError != null)
             {
@@ -219,7 +223,12 @@ public partial class Dashboard : Window
     private void Present(Snapshot snapshot)
     {
         var next = new Overview(snapshot);
-        if (next.Range != model?.Range) { zoom = 0; center = null; }
+        if (next.Range != model?.Range || snapshot.Display.Layout != model?.Data.Display.Layout)
+        {
+            zoom = offset = 0;
+            Scroll.ScrollToTop();
+            Overlay.Visibility = Visibility.Collapsed;
+        }
         model = next;
         var display = snapshot.Display;
         int layout = Math.Min(display.Layout, LayoutNames.Length - 1);
@@ -228,31 +237,45 @@ public partial class Dashboard : Window
         timer.Interval = TimeSpan.FromSeconds(next.Single && next.Range.Last == Now ? 3 : 15);
         SettingsButton.IsEnabled = Toggle.IsEnabled = Theme.IsEnabled = true;
         Toggle.Content = snapshot.Paused ? "继续记录" : "暂停记录";
-        Theme.Content = "主题 · " + Themes[display.Theme];
+        Theme.Content = display.Theme switch { 1 => "\uE706", 2 => "\uE708", _ => "\uE7F4" };
+        Theme.ToolTip = $"主题 · {Themes[display.Theme]}，切换到{Themes[(display.Theme + 1) % Themes.Length]}";
         Status.Text = snapshot.SaveFailed ? "保存失败，等待重试" : snapshot.Paused ? "已暂停" : "正在记录";
         Lamp.Fill = snapshot.SaveFailed ? Brushes.OrangeRed : snapshot.Paused ? Brushes.DarkGoldenrod : Brushes.SeaGreen;
-        Audio.Text = "音频检测 · " + snapshot.AudioStatus;
-        Note.Text = "仅存本机   ·   点击应用名可编辑名称与分类";
-        Headline.Text = LayoutNames[layout];
+        Note.Text = "仅存本机    ·    音频检测 " + snapshot.AudioStatus;
+        Headline.Text = period switch
+        {
+            1 => anchor == null ? "本周" : "周概览",
+            2 => anchor == null ? "本月" : "月概览",
+            3 => "累计",
+            _ when next.Single => first == Now ? "今天" : first == Now.AddDays(-1) ? "昨天" : "每日概览",
+            _ => "自定义"
+        };
+        Previous.Visibility = Next.Visibility = next.Single || period is 1 or 2 ? Visibility.Visible : Visibility.Collapsed;
+        Previous.IsEnabled = first > DateOnly.MinValue;
+        Next.IsEnabled = last < Now;
         DateTitle.Content = next.Single ? $"{next.Range.First:yyyy.MM.dd  ddd}" :
             $"{next.Range.First:yyyy.MM.dd} – {next.Range.Last:yyyy.MM.dd}";
+        Week.Content = period == 1 && anchor != null ? "周" : "本周";
+        Month.Content = period == 2 && anchor != null ? "月" : "本月";
         Button[] ranges = [Today, Week, Month, All, Custom];
         for (int i = 0; i < ranges.Length; i++)
         {
-            ranges[i].Background = i == period ? (Brush)Resources["Active"] : Brushes.Transparent;
-            ranges[i].Foreground = i == period ? Brushes.White : (Brush)Resources["Ink"];
+            ranges[i].Background = i == period ? B(Paper) : Brushes.Transparent;
+            ranges[i].Foreground = i == period ? B(Accent) : B(Muted);
+            ranges[i].FontWeight = i == period ? FontWeights.SemiBold : FontWeights.Normal;
         }
-        RenderBoard();
-    }
-
-    private void RenderBoard()
-    {
-        if (model == null) return;
-        ZoomTools.Visibility = model.Single && !model.IsEmpty && model.Data.Display.Layout == 0
-            ? Visibility.Visible : Visibility.Collapsed;
-        Less.IsEnabled = Back.IsEnabled = Forward.IsEnabled = zoom > 0;
-        More.IsEnabled = zoom < 5;
-        Host.Child = new Board(model, dark, EditApp, SelectDay, zoom, center);
+        TimelinePanel.Visibility = layout == 0 ? Visibility.Visible : Visibility.Collapsed;
+        Scroller.Visibility = layout == 0 ? Visibility.Collapsed : Visibility.Visible;
+        if (layout == 0)
+        {
+            Host.Child = null;
+            RenderTimeline();
+        }
+        else
+        {
+            Rows.Children.Clear();
+            Host.Child = new Board(next, dark, EditApp, SelectDay);
+        }
     }
 
     private void OnSettings(object sender, RoutedEventArgs args) => OpenSettings();
@@ -261,6 +284,7 @@ public partial class Dashboard : Window
     private async void OpenSettings(int page = 0, int filter = 0, string? key = null)
     {
         if (model == null || !IsEnabled || editing) return;
+        Overlay.Visibility = Visibility.Collapsed;
         editing = true;
         timer.Stop();
         try
@@ -292,46 +316,26 @@ public partial class Dashboard : Window
     private void Palette(int layout, bool night, int hue = 0)
     {
         navigation = (layout, night, hue);
-        bool compact = layout == 1, top = layout == 2;
-        SolidColorBrush Paint(string color) => new((Color)ColorConverter.ConvertFromString(color));
-        Resources["Ink"] = Paint(night ? "#EFF4FA" : "#182637");
-        Resources["Paper"] = Paint(compact ? night ? "#101722" : "#F3F5FA" : night ? "#151C28" : "#FFFFFF");
-        Resources["Muted"] = Paint(night ? "#A5B2C6" : "#607086");
-        Resources["Tone"] = Paint(night ? "#273345" : compact ? "#E5E7F5" : "#F0F3F7");
-        Resources["Active"] = Paint(Settings.ColorFor(hue, false));
-        Rail.Background = Paint(compact ? "#202442" : night ? "#101722" : "#F3F6FA");
-        Rail.Width = compact ? 76 : 205;
-        Brand.Visibility = compact ? Visibility.Collapsed : Visibility.Visible;
-        Rail.Visibility = top ? Visibility.Collapsed : Visibility.Visible;
-        Tabs.Visibility = top ? Visibility.Visible : Visibility.Collapsed;
-        Nav.Children.Clear();
+        Resources["Ink"] = B(Ink);
+        Resources["Muted"] = B(Muted);
+        Resources["Paper"] = B(Paper);
+        Resources["Soft"] = B(Soft);
+        Resources["Rule"] = B(Rule);
+        Resources["Back"] = B(night ? "#101A29" : "#F4F7FB");
+        Resources["Subtle"] = B(night ? "#1F2D41" : "#F8FAFD");
+        Resources["Hover"] = B(night ? "#15D5E8FF" : "#0D25456B");
+        Resources["Active"] = B(Settings.ColorFor(hue, false));
         Tabs.Children.Clear();
-        string[] glyphs = ["\uE81C", "\uE9D2", "\uE823"];
         for (int i = 0; i < LayoutNames.Length; i++)
         {
             int index = i;
-            Add(LayoutNames[i], glyphs[i], () => ChooseLayout(index), i == layout, $"  Ctrl+{i + 1}");
+            var tab = Btn(T(LayoutNames[i], 14, i == layout ? Accent : Muted, i == layout ? 650 : 500),
+                $"{LayoutNames[i]}  Ctrl+{i + 1}", () => ChooseLayout(index));
+            if (i == layout) tab.Background = B(Soft);
+            Tabs.Children.Add(tab);
         }
-        Add("应用管理", "\uECAA", () => EditApp());
-        Add("挂机名单", "\uE8FD", EditList);
-
-        void Add(string text, string glyph, Action handler, bool active = false, string shortcut = "")
-        {
-            var content = new StackPanel { Orientation = Orientation.Horizontal };
-            content.Children.Add(new TextBlock { Text = glyph, FontFamily = new("Segoe Fluent Icons, Segoe MDL2 Assets"),
-                FontSize = 18, VerticalAlignment = VerticalAlignment.Center });
-            if (!compact) content.Children.Add(new TextBlock { Text = text, Margin = new Thickness(12, 0, 0, 0) });
-            var button = new Button
-            {
-                Content = content, ToolTip = text + shortcut, Margin = new Thickness(4, 4, 4, 4),
-                Padding = new Thickness(12, 11, 12, 11),
-                HorizontalContentAlignment = compact || top ? HorizontalAlignment.Center : HorizontalAlignment.Left,
-                Background = active ? (Brush)Resources["Active"] : Brushes.Transparent,
-                Foreground = active || compact ? Brushes.White : (Brush)Resources["Ink"]
-            };
-            AutomationProperties.SetName(button, text);
-            button.Click += (_, _) => handler();
-            (top ? Tabs : Nav).Children.Add(button);
-        }
+        Tabs.Children.Add(Space(8));
+        Tabs.Children.Add(IconButton("\uECAA", "应用管理", () => EditApp()));
+        Tabs.Children.Add(IconButton("\uE8FD", "挂机名单", EditList));
     }
 }

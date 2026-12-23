@@ -53,28 +53,3 @@ static class Samples
         });
     }
 }
-
-record Cell(long At, long Until, long Used, Bar[] Parts);
-static class Density
-{
-    // 按显示宽度划分时间格，跨格的部分分别相交，保留原始记录供明细使用。
-    public static IEnumerable<Cell> Cells(Bar[] bars, long left, long right, int count)
-    {
-        var parts = new List<Bar>?[count];
-        long span = right - left;
-        long Edge(int i) => left + span * i / count;
-        foreach (var b in bars)
-        {
-            long a = Math.Max(b.Start, left), z = Math.Min(b.Start + b.Duration, right);
-            if (a >= z) continue;
-            for (int i = (int)(((a - left + 1) * count - 1) / span); i < count && Edge(i) < z; i++)
-                (parts[i] ??= []).Add(b);
-        }
-        for (int i = 0; i < count; i++)
-        {
-            if (parts[i] is not { } p) continue;
-            var a = Edge(i); var z = Edge(i + 1);
-            yield return new(a, z, p.Sum(b => Math.Min(z, b.Start + b.Duration) - Math.Max(a, b.Start)), p.ToArray());
-        }
-    }
-}
