@@ -72,6 +72,9 @@ internal static class ActivityChecks
         var range = new Period(prior, date);
         Overview Both() => new(store.Report(Input([]), range, store.Read(date)));
         Check(Both().Brief.Single().Key == "qq", "不同日期不拼门槛，落盘前后同一次使用合并判断");
+        var json = System.Text.Json.JsonSerializer.Serialize(Both().Data);
+        var decoded = System.Text.Json.JsonSerializer.Deserialize<Snapshot>(json)!;
+        Check(new Overview(decoded).Brief.Single().Key == "qq", "短时标记随多日报表传递");
         store.Flush();
         Check(Both().Brief.Single().Key == "qq", "多日报表落盘后结果相同");
     }

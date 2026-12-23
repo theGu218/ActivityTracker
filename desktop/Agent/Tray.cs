@@ -11,6 +11,9 @@ internal sealed class Tray : ApplicationContext
     private string[] allowed;
     private DisplayOptions display;
     private AppRules rules;
+    private HashSet<string> hidden;
+    private DateOnly adjustedDay;
+    private long removedFocus;
     private readonly EventWaitHandle settingsSignal = new(false, EventResetMode.AutoReset, Bridge.Name + ".Settings");
     private readonly NotifyIcon icon = new();
     private readonly ContextMenuStrip menu = new();
@@ -29,6 +32,7 @@ internal sealed class Tray : ApplicationContext
         this.history = history;
         allowed = history.LoadAllowlist();
         display = history.LoadDisplay();
+        hidden = History.HiddenSystemApps(display);
         rules = new(display, allowed);
         clock = new(history.Read);
         ConfigureTiming();
@@ -103,6 +107,17 @@ internal sealed class Tray : ApplicationContext
         clock.Configure(display);
     }
 
+    // 被排除的应用不会再产生新时段。只需在换日、重载规则时核算历史扣减量。
+    private long RemovedFocus(Day day)
+    {
+        if (adjustedDay != day.Date)
+        {
+            removedFocus = day.Spans.Where(s => hidden.Contains(s.App)).Sum(s => s.Duration);
+            adjustedDay = day.Date;
+        }
+        return removedFocus;
+    }
+
     private void SampleNow()
     {
         if (Interlocked.Exchange(ref powerTransition, 0) != 0) clock.Reset();
@@ -122,7 +137,7 @@ internal sealed class Tray : ApplicationContext
             catch (SqliteException) { clock.Reset(); saveFailed = true; }
         }
         if (tick - flushed >= 30_000) Save();
-        var span = TimeSpan.FromMilliseconds(clock.Today.Focus);
+        var span = TimeSpan.FromMilliseconds(clock.Today.Focus - RemovedFocus(clock.Today));
         toggle.Text = paused ? "继续记录" : "暂停记录";
         icon.Text = $"ActivityTracker · 今日专注 {span:hh\\:mm\\:ss}" +
             (saveFailed ? " · 保存失败" : paused ? " · 已暂停" : "");
@@ -168,6 +183,8 @@ internal sealed class Tray : ApplicationContext
                 allowed = next;
                 display = options with { StandbyKeys = null, Confirmation = null };
                 rules = new(display, allowed);
+                hidden = History.HiddenSystemApps(display);
+                adjustedDay = default;
                 if (changeRules)
                 {
                     clock.Reset();
@@ -208,6 +225,12 @@ internal sealed class Tray : ApplicationContext
         toggle.Text = paused ? "继续记录" : "暂停记录";
         var day = clock.Today;
         int window = panel is { HasExited: false } ? panel.Id : 0;
+        if (action == Bridge.ReadCounters)
+        {
+            long removed = RemovedFocus(day);
+            return new Snapshot(Environment.ProcessId, window, paused, saveFailed,
+                day.Awake - removed, day.Focus - removed, []);
+        }
         var snapshot = new Snapshot(Environment.ProcessId, window, paused, saveFailed, day.Awake, day.Focus,
             range == null ? day.Spans.ToArray() : [])
         {

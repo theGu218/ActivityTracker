@@ -3,11 +3,11 @@ namespace ActivityTracker;
 // 一天内只有一个前台应用。用长时段、密集切换和长空档覆盖三种常见情况。
 static class Samples
 {
-    static readonly string[] Keys = ["code.exe","msedge.exe","notepad.exe","wechat","explorer.exe",
+    static readonly string[] Keys = ["code.exe","msedge.exe","notepad.exe","wechat","winword.exe",
         "slides.exe","mail.exe","terminal.exe","photos.exe","calc.exe","cloudmusic.exe","mumu"];
     static readonly AppLabel[] Labels = [
         new("Visual Studio Code","开发"), new("Microsoft Edge","浏览器"),new("记事本","办公"),
-        new("微信","社交"),new("文件资源管理器","系统"),new("演示文稿","办公"),new("邮件","办公"),
+        new("微信","社交"),new("Word","办公"),new("演示文稿","办公"),new("邮件","办公"),
         new("终端","开发"),new("照片","图像"),new("计算器","工具"),new("网易云音乐","娱乐"),new("MuMu 模拟器","游戏")];
     public static Overview Load(DateOnly first, DateOnly last)
     {

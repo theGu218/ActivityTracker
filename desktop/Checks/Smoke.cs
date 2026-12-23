@@ -12,6 +12,10 @@ static class Smoke
         try
         {
             var first = await Bridge.Send(ActionId.Read, 12000);
+            Require(first.Display.Excluded.Contains("explorer.exe") &&
+                    first.Display.Excluded.Contains("activitytracker.panel.exe"), "托盘默认排除资源管理器与看板自身");
+            // 测试前台可能就是资源管理器。仅在隔离内存库中关闭排除，确保计时断言可重复。
+            await Bridge.Send(ActionId.SetDisplay, display: first.Display with { Excluded = [] });
             using var second = Launch("--service");
             Require(second.WaitForExit(5000) && second.ExitCode == 0 && first.Agent == agent.Id &&
                     first.Window == 0 && !first.Paused, "静默启动，重复启动复用后台，无窗口");
@@ -21,6 +25,9 @@ static class Smoke
             var still = await Bridge.Send(ActionId.Read);
             Require(paused.Paused && paused.Awake > first.Awake && paused.Awake == still.Awake,
                     "暂停后不再累计");
+            var counters = await Bridge.Send(Bridge.ReadCounters);
+            Require(counters.Paused && counters.Awake == still.Awake && counters.Focus == still.Focus &&
+                counters.Spans.Length == 0 && counters.Background.Length == 0, "秒级读数和暂停总计一致，不传时段");
             await Bridge.Send(ActionId.Resume);
             await Task.Delay(1300);
             Require((await Bridge.Send(ActionId.Read)).Awake > still.Awake, "恢复后继续统计");

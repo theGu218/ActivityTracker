@@ -14,6 +14,9 @@ public sealed partial class History
         "activitytracker.exe", "activitytracker.panel.exe", "timelinepreview.exe"
     ];
 
+    internal static HashSet<string> HiddenSystemApps(DisplayOptions options) =>
+        SystemApps.Where(options.Excluded.Contains).ToHashSet();
+
     private DisplayOptions ApplyDefaults(DisplayOptions options)
     {
         if (options.AppliedSystemDefaults) return options;
@@ -88,7 +91,7 @@ public sealed partial class History
         }
 
         // 仅在读取时滤掉旧版本记下的系统时长，不改历史库或用户自行排除的其他应用的历史。
-        var hidden = SystemApps.Where(snapshot.Display.Excluded.Contains).ToHashSet();
+        var hidden = HiddenSystemApps(snapshot.Display);
         bool single = range.First == range.Last;
         var from = single && range.Last.DayNumber >= 6 ? range.Last.AddDays(-6) : range.First;
         Dictionary<DateOnly, long> points = [];

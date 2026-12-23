@@ -73,6 +73,9 @@ public record Snapshot(int Agent, int Window, bool Paused, bool SaveFailed, long
 
 public static class Bridge
 {
+    // 本机看板内部轻量读命令，和原来的 Read 分开，避免每秒传输全天时段。
+    internal const ActionId ReadCounters = (ActionId)0x80;
+
     public static readonly Guid CheckId = Guid.TryParseExact(
         Environment.GetEnvironmentVariable("ACTIVITYTRACKER_CHECK"), "N", out var id) ? id : Guid.Empty;
     public static readonly string Name = $"ActivityTracker.Preview.{WindowsIdentity.GetCurrent().User}.{CheckId:N}";

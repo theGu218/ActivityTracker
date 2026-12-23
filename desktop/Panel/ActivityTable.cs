@@ -110,9 +110,24 @@ public partial class Dashboard
         Rows.SizeChanged += (_, _) => AlignHeader();
     }
 
+    readonly List<TextBlock> values = [];
+    Ellipse ratioRing = null!;
+    const double RingLength = 46 * Math.PI / 6;
+
+    void UpdateCounters(Snapshot current)
+    {
+        double ratio = current.Awake <= 0 ? 0 : Math.Clamp((double)current.Focus / current.Awake, 0, 1);
+        values[0].Text = Overview.Duration(current.Focus);
+        values[1].Text = Overview.Duration(Math.Max(0, current.Awake - current.Focus));
+        values[2].Text = Overview.Duration(current.Awake);
+        values[3].Text = current.Awake > 0 ? ratio.ToString("P0") : "—";
+        ratioRing.StrokeDashArray = new DoubleCollection([RingLength * ratio, RingLength * 2]);
+    }
+
     void RenderTimeline()
     {
         Stats.Children.Clear();
+        values.Clear();
         Stat("前台使用", report.Focus, Accent, "\uE7F4");
         Stat("闲置时间", report.Idle, Ink, "\uE916");
         Stat("记录总时长", report.Awake, Ink, "\uE823");
@@ -123,6 +138,7 @@ public partial class Dashboard
     {
         var label = T(name, 13, Muted, 500);
         var number = T(value, value.Length > 8 ? 24 : 28, color, 600);
+        values.Add(number);
         number.FontFamily = new("Segoe UI Variable Display, Segoe UI");
         number.Margin = new(0, 4, 0, 0);
         var row = Line();
@@ -130,12 +146,11 @@ public partial class Dashboard
         {
             var ring = new Grid { Height = 52, Width = 52 };
             ring.Children.Add(new Ellipse { Stroke = B(Soft), StrokeThickness = 6 });
-            var length = 46 * Math.PI / 6;
-            ring.Children.Add(new Ellipse
+            ring.Children.Add(ratioRing = new Ellipse
             {
                 Stroke = B(Accent),
                 StrokeThickness = 6,
-                StrokeDashArray = new DoubleCollection([length * report.Ratio, length * 2]),
+                StrokeDashArray = new DoubleCollection([RingLength * report.Ratio, RingLength * 2]),
                 RenderTransformOrigin = new(.5, .5),
                 RenderTransform = new RotateTransform(-90)
             });
