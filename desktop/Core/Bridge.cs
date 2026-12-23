@@ -23,6 +23,8 @@ public record DisplayOptions
     public bool ExemptAudio { get; init; } = true;
     public Dictionary<string, string> Aliases { get; init; } = [];
     public string[] Excluded { get; init; } = [];
+    [System.Text.Json.Serialization.JsonInclude]
+    internal bool AppliedSystemDefaults { get; init; }
     // 仅在设置提交时随同发送，仍使用原 standby 项保存。
     public string[]? StandbyKeys { get; init; }
     public int CloseMode { get; init; }
