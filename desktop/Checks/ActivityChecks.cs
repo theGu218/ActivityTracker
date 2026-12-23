@@ -16,14 +16,30 @@ internal static class ActivityChecks
             Overview.Minutes(5143000) == "1 小时 25 分钟" && Overview.Minutes(90000000) == "25 小时",
             "分钟显示不四舍五入，小时不回绕，零和不足一分钟分开");
         CheckThresholds();
+        CheckLegacySettings();
         var today = DateOnly.FromDateTime(DateTime.Today);
         var yesterday = today.AddDays(-1);
         using var store = new History(":memory:");
         var display = store.LoadDisplay();
         var rules = new AppRules(display, []);
-        Check(rules.Apply(new("explorer.exe", 0)).Excluded &&
-            rules.Apply(new("activitytracker.panel.exe", 0)).Excluded &&
-            !rules.Apply(new("other.exe", 0)).Excluded, "默认排除系统程序和自身，普通应用不受影响");
+        var start = DateTime.Today.AddHours(9);
+        var clock = new FocusClock();
+        bool ticking = true;
+        for (int i = 0; i <= 5; i++)
+        {
+            clock.Observe(start.AddSeconds(i), i * 1000, rules.Apply(new("activitytracker.panel.exe", 0)));
+            ticking &= clock.Today.Focus == i * 1000 && clock.Today.Awake == i * 1000;
+        }
+        Check(ticking,
+            "看板在前台时，前台和总计每秒递增");
+        var explorer = new FocusClock();
+        for (int i = 0; i <= 5; i++)
+            explorer.Observe(start.AddSeconds(i), i * 1000, rules.Apply(new("explorer.exe", 179000 + i * 1000)));
+        Check(explorer.Today.Focus == 1000 && explorer.Today.Awake == 5000,
+            "系统工具按正常闲置阈值计时");
+        var manual = new AppRules(display with { Excluded = ["other.exe"] }, []);
+        Check(manual.Apply(new("other.exe", 0, ["other.exe"], ["other.exe"])) is
+            { Excluded: true, Audio.Length: 0, Standby.Length: 0 }, "手动排除仍然不计入两本账");
         var input = new Snapshot(0, 0, false, false, 0, 0, []) { Display = display };
         store.Add(yesterday, 40000, new("explorer.exe", 0, 40000, true));
         store.Add(yesterday, 15000, new("other.exe", 40000, 10000, true));
@@ -33,14 +49,36 @@ internal static class ActivityChecks
         var day = store.Read(today);
         var single = store.Report(input, new(today, today), day);
         var both = store.Report(input, new(yesterday, today), day);
-        Check(single.Focus == 20000 && single.Awake == 20000 && single.Spans.Single().App == "other.exe" &&
-            both.Focus == 30000 && both.Awake == 35000 && both.Totals.Single().Key == "other.exe" &&
-            both.Trend.Sum(x => x.Focus) == both.Focus, "已存和待保存的系统时段同步扣除，趋势与汇总一致");
-        store.SaveDisplay(display with { Excluded = display.Excluded.Where(k => k != "explorer.exe").ToArray() });
-        var restored = store.LoadDisplay();
-        Check(!restored.Excluded.Contains("explorer.exe") && store.Read(yesterday).Focus == 50000 &&
-            store.Report(input with { Display = restored }, new(yesterday, yesterday), day).Focus == 50000,
-            "恢复统计的选择能保存，历史原始记录仍在");
+        var daily = new Overview(single);
+        var combined = new Overview(both);
+        Check(single.Focus == 28000 && single.Awake == 28000 && daily.Rows.Single().Key == "other.exe" &&
+            daily.Brief.Single().Key == "other.exe" && both.Focus == 78000 && both.Awake == 83000 &&
+            combined.Rows.Single().Key == "other.exe" && both.Trend.Sum(x => x.Focus) == both.Focus &&
+            combined.Categories.Sum(x => x.Duration) == both.Focus,
+            "系统时段计入单日、多日、分类和趋势，不出现在排行或短时分组");
+    }
+
+    static void CheckLegacySettings()
+    {
+        using var store = new History(":memory:");
+        var old = new DisplayOptions { AppliedSystemDefaults = true,
+            Excluded = ["activitytracker.panel.exe", "explorer.exe", "private.exe"] };
+        store.SaveDisplay(old);
+        var converted = store.LoadDisplay();
+        Check(converted.HiddenApps?.Contains("activitytracker.panel.exe") == true &&
+            !converted.HiddenApps.Contains("searchhost.exe") && converted.Excluded.SequenceEqual(["private.exe"]),
+            "旧版内置排除转隐藏，保留已恢复显示的项目和手动排除");
+        var manual = converted with { HiddenApps = [], Excluded = ["activitytracker.panel.exe", "private.exe"] };
+        store.SavePreferences(manual, []);
+        var reloaded = store.LoadDisplay();
+        Check(reloaded.HiddenApps is { Length: 0 } &&
+            new AppRules(reloaded, []).Apply(new("activitytracker.panel.exe", 0)).Excluded &&
+            !(reloaded with { HiddenApps = ["private.exe"] }).Valid(),
+            "用户重新手动排除看板后重开仍生效，不允许隐藏与排除重叠");
+        store.SaveDisplay(new DisplayOptions { Excluded = ["explorer.exe"] });
+        var legacy = store.LoadDisplay();
+        Check(legacy.Excluded.Contains("explorer.exe") && !legacy.HiddenApps!.Contains("explorer.exe"),
+            "无自动排除标记的旧设置保留手动排除");
     }
 
     static void CheckThresholds()

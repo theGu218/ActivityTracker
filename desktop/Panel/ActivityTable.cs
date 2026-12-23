@@ -191,7 +191,7 @@ public partial class Dashboard
         Actions.Children.Add(T("应用活动", 18, Ink, 650));
         if (report.IsEmpty)
         {
-            var message = "这段时间暂无应用记录";
+            var message = report.HiddenFocus > 0 ? "这段时间只使用了已隐藏的应用，用时已计入上方总计" : "这段时间暂无应用记录";
             Rows.Children.Add(Wrap(T(message, 15, Muted), Paper, 0, new(22, 30, 0, 30)));
             return;
         }
@@ -239,7 +239,7 @@ public partial class Dashboard
             for (int i = 0; i < report.Brief.Length; i++)
                 AddRow(report.Brief[i], report.SummaryRows.Length + i, true);
         if (report.Rows.Length == 0)
-            Rows.Children.Add(Wrap(T("没有前台使用记录", 14, Muted), Paper, 0, new(22, 18, 0, 18)));
+            Rows.Children.Add(Wrap(T(report.HiddenFocus > 0 ? "前台应用已隐藏，用时已计入上方总计" : "没有前台使用记录", 14, Muted), Paper, 0, new(22, 18, 0, 18)));
         if (report.Companions.Length > 0) Rows.Children.Add(new Border
         {
             Background = (Brush)Resources["Subtle"],

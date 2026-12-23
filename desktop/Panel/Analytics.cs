@@ -19,7 +19,7 @@ internal partial class Board
         T("应用排行", 25, 380, 17, Text, 650, CN);
         T("后台伴随", 660, 380, 17, Text, 650, CN);
         Right("独立计时", 994, 380, 13, Hint);
-        if (listed.Length == 0) T("此时间段暂无专注记录", 25, 432, 14, Hint);
+        if (listed.Length == 0) T(model.HiddenFocus > 0 ? "已隐藏应用的用时计入总计" : "此时间段暂无专注记录", 25, 432, 14, Hint);
         if (model.Companions.Length == 0) T("暂无后台音频或挂机记录", 660, 432, 14, Hint);
         double y = 432;
         foreach (var row in listed)

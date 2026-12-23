@@ -4,7 +4,7 @@ internal partial class Board
 {
     public static (long Start, long End) Bounds(Overview report)
     {
-        var bars = report.Rows.Concat(report.Companions).SelectMany(r => r.Spans).ToArray();
+        var bars = report.ClockRows.Concat(report.Companions).SelectMany(r => r.Spans).ToArray();
         if (bars.Length == 0) return (0, 60000);
         long first = bars.Min(x => x.Start);
         long last = bars.Max(x => x.Start + x.Duration);

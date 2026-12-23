@@ -8,7 +8,7 @@ internal partial class Board
     {
         Width = 1060;
         const int x = 232, y = 223, radius = 144;
-        bool timed = model.Single && !model.IsEmpty;
+        bool timed = model.Single && model.ClockRows.Length > 0;
         var (first, last) = Bounds(model);
         for (int i = 0; i <= 48; i++)
         {
@@ -24,7 +24,7 @@ internal partial class Board
         }
         Arc(x, y, radius, 225, 495, night ? "#374659" : "#E4EAF0", 22, false);
         double cursor = 225;
-        foreach (var row in model.Rows)
+        foreach (var row in model.ClockRows)
         {
             var color = ColorFor(row);
             if (timed)
@@ -53,21 +53,21 @@ internal partial class Board
         Mid($"闲置  {Overview.Minutes(model.Data.Awake - model.Data.Focus)}", x + 96, 416, 15, Text, 550);
         Mid(timed ? "灰色区域含闲置和未记录时段" : "按记录总时长显示专注占比", x, 457, 13, Hint);
         double top = 30;
-        ListApps("前台专注", Overview.Minutes(model.Data.Focus), listed);
+        ListApps("前台专注", Overview.Minutes(model.Data.Focus), listed, model.HiddenFocus > 0);
         Line(528, top - 12, 1050, top - 12);
         top += 24;
         ListApps("后台伴随", "单独计时", model.Companions);
         Height = Math.Max(488, top);
         Line(488, 20, 488, Height - 24);
 
-        void ListApps(string title, string subtitle, Row[] rows)
+        void ListApps(string title, string subtitle, Row[] rows, bool hasHidden = false)
         {
             T(title, 528, top, 19, Text, 650, CN);
             Right(subtitle, 1050, top, 15, Hint, 500);
             top += 59;
             if (rows.Length == 0)
             {
-                T("此时间段暂无记录", 528, top, 14, Hint);
+                T(hasHidden ? "已隐藏应用的用时计入总计" : "此时间段暂无记录", 528, top, 14, Hint);
                 top += 68;
             }
             foreach (var row in rows)

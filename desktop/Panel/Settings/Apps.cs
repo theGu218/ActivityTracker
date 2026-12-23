@@ -18,14 +18,15 @@ partial class Settings
     void ListApps()
     {
         var allowed = rules.StandbyKeys ?? [];
+        var hidden = (rules.HiddenApps ?? []).ToHashSet();
         var keys = initial.KnownApps.Concat(allowed).Concat(rules.Labels.Keys).Concat(rules.Aliases.Values)
-            .Concat(rules.Excluded).Where(k => !rules.Aliases.ContainsKey(k)).Distinct();
+            .Concat(rules.Excluded).Concat(hidden).Where(k => !rules.Aliases.ContainsKey(k)).Distinct();
         apps = keys.Select(k =>
         {
             var label = Overview.Describe(k, rules);
             var members = AppRules.Members(k).Concat(rules.Aliases.Where(x => x.Value == k).SelectMany(x => AppRules.Members(x.Key)));
             return new Item(k, label.Name, label.Category, string.Join(", ", members),
-                rules.Excluded.Contains(k) ? 2 : allowed.Contains(k) ? 1 : 0);
+                rules.Excluded.Contains(k) ? 2 : allowed.Contains(k) ? 1 : hidden.Contains(k) ? 3 : 0);
         }).OrderBy(a => a.Name).ToList();
     }
 
@@ -41,11 +42,11 @@ partial class Settings
         return icon;
     }
     int filter;
-    string[] policies = ["默认统计", "后台挂机", "排除统计"];
+    string[] policies = ["默认统计", "后台挂机", "排除统计", "计时但隐藏"];
     FrameworkElement Apps()
     {
         var list = Stack();
-        var toolbar = Cols("* a", Segment(["全部应用", "挂机名单", "排除名单"], filter, n => { filter = n; appPage = 0; }),
+        var toolbar = Cols("* a", Segment(["全部应用", "挂机名单", "排除名单", "隐藏名单"], filter, n => { filter = n; appPage = 0; }),
             Plain("＋  添加应用", () => Edit(-1), true));
         toolbar.Children[0].SetValue(HorizontalAlignmentProperty, H.Left);
         var header = Cols("* 110 112 128 55", T("应用", 13, Hint), T("分类", 13, Hint), T("进程名数量", 13, Hint), T("计时方式", 13, Hint), new Grid());
@@ -77,7 +78,7 @@ partial class Settings
             list.Children.Add(Place(Line(prev, T($"    {appPage + 1} / {(count + size - 1) / size}    "), next), new Thickness(12)));
         }
         return Stack(Place(toolbar, M(0, 25, 0, 16)), Pad(list, Paper, 10, default, Edge),
-            Note("默认统计前台专注与后台音频。加入挂机名单后，无声后台运行也计时。排除的应用在两本账中都不计时。"));
+            Note("隐藏的应用照常计时，但不在看板中单独列出。排除的应用不再计时。"));
     }
     void Edit(int index)
     {
@@ -94,13 +95,13 @@ partial class Settings
         void Paint()
         {
             options.Children.Clear();
-            for (int i = 0; i < 3; i++)
+            for (int i = 0; i < policies.Length; i++)
             {
                 int k = i;
                 options.Children.Add(Place(Btn(T(policies[k], 14, k == policy ? onAccent : Ink), () => { policy = k; Paint(); }, "",
-                    k == policy ? accent : Paper, M(17, 8, 17, 8), Edge), M(0, 0, 7)));
+                    k == policy ? accent : Paper, M(11, 8, 11, 8), Edge), M(0, 0, 7)));
             }
-            why.Text = policy switch { 1 => "前台专注时，后台不会重复计时。", 2 => "前台时段从总记录扣除，其他后台应用照常计时。", _ => "记录前台专注和正在发声的后台音频。" };
+            why.Text = policy switch { 1 => "前台专注时，后台不会重复计时。", 2 => "前台时段从总记录扣除，其他后台应用照常计时。", 3 => "照常记录，前台用时计入总计。看板和排行隐藏该应用，导出仍保留原始记录。", _ => "记录前台专注和正在发声的后台音频。" };
         }
         Paint();
         var browse = Btn(T("选择 EXE 文件…", 13, accent), () =>
@@ -130,15 +131,16 @@ partial class Settings
             var aliases = rules.Aliases.Where(x => x.Value != rootKey).ToDictionary();
             var allowed = (rules.StandbyKeys ?? []).ToHashSet();
             var excluded = rules.Excluded.ToHashSet();
+            var hidden = (rules.HiddenApps ?? []).ToHashSet();
             foreach (var key in keys)
             {
-                if (aliases.ContainsKey(key) || key != rootKey && (aliases.ContainsValue(key) || excluded.Contains(key) || allowed.Contains(key)))
+                if (aliases.ContainsKey(key) || key != rootKey && (aliases.ContainsValue(key) || excluded.Contains(key) || hidden.Contains(key) || allowed.Contains(key)))
                 {
-                    error.Text = "成员已有其他规则，请先解除原分组、排除或挂机。"; return;
+                    error.Text = "成员已有其他规则，请先解除原分组、隐藏、排除或挂机。"; return;
                 }
                 if (key != rootKey) aliases[key] = rootKey;
             }
-            allowed.Remove(rootKey); excluded.Remove(rootKey);
+            allowed.Remove(rootKey); excluded.Remove(rootKey); hidden.Remove(rootKey);
             if (policy == 1)
             {
                 try { Standby.Normalize([rootKey]); }
@@ -146,6 +148,7 @@ partial class Settings
                 allowed.Add(rootKey);
             }
             if (policy == 2) excluded.Add(rootKey);
+            if (policy == 3) hidden.Add(rootKey);
             var labels = new Dictionary<string, AppLabel>(rules.Labels);
             var original = Overview.Describe(rootKey, new());
             var friendly = name.Text.Trim(); var category = cat.Text.Trim();
@@ -153,8 +156,9 @@ partial class Settings
             if (category == original.Category) category = "";
             if (friendly == "" && category == "" && index >= 0) labels.Remove(rootKey);
             else labels[rootKey] = new(friendly, category);
-            var next = rules with { Labels = labels, Aliases = aliases, StandbyKeys = allowed.Order().ToArray(), Excluded = excluded.Order().ToArray() };
-            if (!next.Valid()) { error.Text = "最多 64 个挂机应用，分组成员、排除和名称各 256 项。"; return; }
+            var next = rules with { Labels = labels, Aliases = aliases, StandbyKeys = allowed.Order().ToArray(), Excluded = excluded.Order().ToArray(),
+                HiddenApps = hidden.Order().ToArray() };
+            if (!next.Valid()) { error.Text = "最多 64 个挂机应用，分组成员、隐藏、排除和名称各 256 项。"; return; }
             rules = next;
             ListApps();
             if (filter != 0) filter = policy;

@@ -14,17 +14,20 @@ public sealed partial class History
         "activitytracker.exe", "activitytracker.panel.exe", "timelinepreview.exe"
     ];
 
-    internal static HashSet<string> HiddenSystemApps(DisplayOptions options) =>
-        SystemApps.Where(options.Excluded.Contains).ToHashSet();
-
     private DisplayOptions ApplyDefaults(DisplayOptions options)
     {
-        if (options.AppliedSystemDefaults) return options;
+        if (options.HiddenApps != null) return options;
         var configured = LoadAllowlist().Concat(options.Aliases.Keys).Concat(options.Aliases.Values).ToHashSet();
+        // 旧版已将内置名单并入 Excluded。以前已恢复显示的项目继续显示。
+        // 更早版本未应用过默认项，已有排除均为用户指定，不能改成隐藏。
+        var candidates = SystemApps.Except(configured);
+        var hidden = options.AppliedSystemDefaults
+            ? candidates.Intersect(options.Excluded).ToArray()
+            : candidates.Except(options.Excluded).ToArray();
         return options with
         {
-            AppliedSystemDefaults = true,
-            Excluded = options.Excluded.Concat(SystemApps.Where(k => !configured.Contains(k))).Distinct().Take(256).ToArray()
+            HiddenApps = hidden,
+            Excluded = options.Excluded.Except(hidden).ToArray()
         };
     }
 
@@ -76,7 +79,7 @@ public sealed partial class History
     public void SaveDisplay(DisplayOptions display) => Execute("""
         INSERT INTO settings(key,value) VALUES('display',@p0)
         ON CONFLICT(key) DO UPDATE SET value=excluded.value
-        """, JsonSerializer.Serialize(display with { AppliedSystemDefaults = true }));
+        """, JsonSerializer.Serialize(display));
 
     // 单天提供精确时段，多天只回传按应用和按天的汇总，避免将全部历史加载进后台。
     public Snapshot Report(Snapshot snapshot, Period range, Day today)
@@ -90,43 +93,36 @@ public sealed partial class History
             range = new(start, range.Last);
         }
 
-        // 仅在读取时滤掉旧版本记下的系统时长，不改历史库或用户自行排除的其他应用的历史。
-        var hidden = HiddenSystemApps(snapshot.Display);
+        // 隐藏是显示偏好。所有已记录的前台时段均计入总计、趋势和占比。
         bool single = range.First == range.Last;
         var from = single && range.Last.DayNumber >= 6 ? range.Last.AddDays(-6) : range.First;
         Dictionary<DateOnly, long> points = [];
         long awake = 0;
         using var series = Command("""
-            SELECT d.day, d.awake, u.app, u.focus
+            SELECT d.day, d.awake, COALESCE(SUM(u.focus),0)
             FROM daily d LEFT JOIN usage u ON d.day=u.day
-            WHERE d.day BETWEEN @p0 AND @p1 ORDER BY d.day
+            WHERE d.day BETWEEN @p0 AND @p1 GROUP BY d.day ORDER BY d.day
             """, from, range.Last);
         using (var reader = series.ExecuteReader())
             while (reader.Read())
             {
                 var date = DateOnly.ParseExact(reader.GetString(0), "yyyy-MM-dd",
                     System.Globalization.CultureInfo.InvariantCulture);
-                if (points.TryAdd(date, 0) && date >= range.First) awake += reader.GetInt64(1);
-                if (reader.IsDBNull(2)) continue;
-                long focus = reader.GetInt64(3);
-                if (!hidden.Contains(reader.GetString(2))) points[date] += focus;
-                else if (date >= range.First) awake -= focus;
+                points[date] = reader.GetInt64(2);
+                if (date >= range.First) awake += reader.GetInt64(1);
             }
         foreach (var (date, delta) in pending)
         {
             if (date < from || date > range.Last) continue;
-            long removed = delta.Spans.Where(s => hidden.Contains(s.App)).Sum(s => s.Duration);
-            points[date] = points.GetValueOrDefault(date) + delta.Focus - removed;
-            if (date >= range.First) awake += delta.Awake - removed;
+            points[date] = points.GetValueOrDefault(date) + delta.Focus;
+            if (date >= range.First) awake += delta.Awake;
         }
         var trend = points.OrderBy(p => p.Key).Select(p => new DailyFocus(p.Key, p.Value)).ToArray();
         if (single)
         {
             var day = today.Date == range.First ? today : Read(range.First);
-            var spans = day.Spans.Where(s => !hidden.Contains(s.App)).ToArray();
-            long focus = spans.Sum(s => s.Duration);
-            return snapshot with { Range = range, Trend = trend, Awake = day.Awake - (day.Focus - focus), Focus = focus,
-                Spans = spans, Background = day.Background.Where(s => !hidden.Contains(s.App)).ToArray() };
+            return snapshot with { Range = range, Trend = trend, Awake = day.Awake, Focus = day.Focus,
+                Spans = day.Spans.ToArray(), Background = day.Background.ToArray() };
         }
 
         // 多日总量用于排行，资格按每一天判断。未落盘的尾段可能和库中上一段连续。
@@ -150,7 +146,6 @@ public sealed partial class History
             }
         void Add(string app, long focus, long audio, long standby)
         {
-            if (hidden.Contains(app)) return;
             var row = apps.GetValueOrDefault(app) ?? new(app, 0, 0, 0);
             apps[app] = new(app, row.Focus + focus, row.Audio + audio, row.Standby + standby);
         }

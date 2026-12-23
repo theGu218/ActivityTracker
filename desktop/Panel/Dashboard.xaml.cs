@@ -269,7 +269,8 @@ public partial class Dashboard : Window
         Status.Text = snapshot.SaveFailed ? "保存失败，等待重试" : snapshot.Paused ? "已暂停" : "正在记录";
         Lamp.Fill = snapshot.SaveFailed ? Brushes.OrangeRed : snapshot.Paused ? Brushes.DarkGoldenrod : Brushes.SeaGreen;
         Note.Text = "仅存本机    ·    音频检测 " + snapshot.AudioStatus +
-            (display.Excluded.Contains("activitytracker.panel.exe") ? "    ·    查看本看板不计时" : "");
+            (display.Excluded.Contains("activitytracker.panel.exe") ? "    ·    已手动排除本看板" :
+             next.HiddenFocus > 0 ? $"    ·    前台使用含已隐藏应用 {Overview.Minutes(next.HiddenFocus)}" : "");
         Headline.Text = period switch
         {
             1 => anchor == null ? "本周" : "周概览",

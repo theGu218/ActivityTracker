@@ -12,10 +12,10 @@ static class Smoke
         try
         {
             var first = await Bridge.Send(ActionId.Read, 12000);
-            Require(first.Display.Excluded.Contains("explorer.exe") &&
-                    first.Display.Excluded.Contains("activitytracker.panel.exe"), "托盘默认排除资源管理器与看板自身");
-            // 测试前台可能就是资源管理器。仅在隔离内存库中关闭排除，确保计时断言可重复。
-            await Bridge.Send(ActionId.SetDisplay, display: first.Display with { Excluded = [] });
+            Require(first.Display.HiddenApps?.Contains("explorer.exe") == true &&
+                    first.Display.HiddenApps.Contains("activitytracker.panel.exe") &&
+                    !first.Display.Excluded.Contains("activitytracker.panel.exe"),
+                "新托盘默认对资源管理器和看板计时但隐藏，配置通过管道传递");
             using var second = Launch("--service");
             Require(second.WaitForExit(5000) && second.ExitCode == 0 && first.Agent == agent.Id &&
                     first.Window == 0 && !first.Paused, "静默启动，重复启动复用后台，无窗口");

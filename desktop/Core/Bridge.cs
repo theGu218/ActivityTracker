@@ -36,7 +36,9 @@ public record DisplayOptions
     public Dictionary<string, string> Aliases { get; init; } = [];
     public string[] Excluded { get; init; } = [];
     [System.Text.Json.Serialization.JsonInclude]
-    internal bool AppliedSystemDefaults { get; init; }
+    internal bool AppliedSystemDefaults { get; init; } // 识别上一版自动写入排除名单的默认项
+    [System.Text.Json.Serialization.JsonInclude]
+    internal string[]? HiddenApps { get; init; }
     // 仅在设置提交时随同发送，仍使用原 standby 项保存。
     public string[]? StandbyKeys { get; init; }
     public int CloseMode { get; init; }
@@ -49,8 +51,10 @@ public record DisplayOptions
         Aliases is { Count: <= 256 } && Aliases.All(x => AppRules.IsKey(x.Key) &&
             AppRules.IsKey(x.Value) && !Aliases.ContainsKey(x.Value)) &&
         Excluded is { Length: <= 256 } && Excluded.All(x => AppRules.IsKey(x) && !Aliases.ContainsKey(x)) &&
-        (StandbyKeys == null || StandbyKeys.Length <= 64 && StandbyKeys.All(x =>
+        (HiddenApps == null || HiddenApps.Length <= 256 && HiddenApps.All(x =>
             AppRules.IsKey(x) && !Excluded.Contains(x) && !Aliases.ContainsKey(x))) &&
+        (StandbyKeys == null || StandbyKeys.Length <= 64 && StandbyKeys.All(x =>
+            AppRules.IsKey(x) && !Excluded.Contains(x) && HiddenApps?.Contains(x) != true && !Aliases.ContainsKey(x))) &&
         Labels is { Count: <= 256 } && Labels.All(x => x.Key.Length is > 0 and <= 260 &&
             x.Value is { Name.Length: <= 60, Category.Length: <= 24 });
 }

@@ -16,6 +16,8 @@ public sealed class Overview
     public string StandbyTime => Duration(Companions.Where(x => x.Audio == false).Sum(x => x.Duration));
     public bool IsEmpty => Rows.Length + Companions.Length == 0;
     public Row[] Rows { get; }
+    internal Row[] ClockRows { get; }
+    internal long HiddenFocus { get; }
     internal Row[] Brief { get; }
     internal Row[] SummaryRows { get; }
     public Row[] Companions { get; }
@@ -27,10 +29,22 @@ public sealed class Overview
         Data = snapshot;
         var today = DateOnly.FromDateTime(DateTime.Today);
         Range = snapshot.Range ?? new(today, today);
+        var hidden = (snapshot.Display.HiddenApps ?? []).ToHashSet();
         List<Row> focus = [], background = [];
+        List<Bar> hiddenSpans = [];
+        long hiddenFocus = 0;
         void Add(string key, long duration, Bar[] spans, bool? audio)
         {
             if (duration <= 0) return;
+            if (hidden.Contains(key))
+            {
+                if (audio == null)
+                {
+                    hiddenFocus += duration;
+                    hiddenSpans.AddRange(spans);
+                }
+                return;
+            }
             var label = Describe(key, snapshot.Display);
             var row = new Row(key, label.Name, label.Category, duration, spans, audio);
             (audio.HasValue ? background : focus).Add(row);
@@ -56,7 +70,12 @@ public sealed class Overview
                 Brief.SelectMany(r => r.Spans).OrderBy(s => s.Start).ToArray())
         ];
         Companions = background.OrderByDescending(x => x.Duration).ToArray();
-        Categories = Rows.GroupBy(x => x.Category).Select(g => new CategoryTotal(g.Key, g.Sum(x => x.Duration)))
+        // 表盘和分类合计包含隐藏时长，但不暴露各个隐藏应用的名称。
+        HiddenFocus = hiddenFocus;
+        ClockRows = HiddenFocus == 0 ? Rows : [.. Rows,
+            new Row("", "已隐藏应用", "已隐藏应用", HiddenFocus,
+                hiddenSpans.OrderBy(s => s.Start).ToArray())];
+        Categories = ClockRows.GroupBy(x => x.Category).Select(g => new CategoryTotal(g.Key, g.Sum(x => x.Duration)))
             .OrderByDescending(x => x.Duration).ToArray();
     }
 
