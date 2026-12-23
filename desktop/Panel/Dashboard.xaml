@@ -78,7 +78,7 @@
   </DockPanel>
   <Grid Name="Overlay" Visibility="Collapsed" Background="#55111E31">
    <Button Click="Dismiss" Background="Transparent" Focusable="False" AutomationProperties.Name="返回" />
-   <Border Style="{StaticResource Card}" HorizontalAlignment="Right" Margin="10" Width="478" Padding="22">
+   <Border Style="{StaticResource Card}" HorizontalAlignment="Center" VerticalAlignment="Center" Margin="12" Width="520" Padding="24">
      <DockPanel Name="Details" KeyboardNavigation.TabNavigation="Cycle"/>
    </Border>
   </Grid>

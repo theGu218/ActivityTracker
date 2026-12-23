@@ -97,7 +97,16 @@ public partial class Dashboard
             new GeometryDrawing(null,new Pen(Brushes.White,2.4),Geometry.Parse("M16,9 L16,16 22,16"))
         }
         });
-        Overlay.IsVisibleChanged += (_, _) => KeyboardNavigation.SetTabNavigation(OverviewPage, Overlay.IsVisible ? KeyboardNavigationMode.None : KeyboardNavigationMode.Continue);
+        Root.SizeChanged += (_, _) => fitDetails?.Invoke();
+        Overlay.IsVisibleChanged += (_, _) =>
+        {
+            KeyboardNavigation.SetTabNavigation(OverviewPage, Overlay.IsVisible ? KeyboardNavigationMode.None : KeyboardNavigationMode.Continue);
+            if (!Overlay.IsVisible)
+            {
+                fitDetails = null;
+                Details.Children.Clear();
+            }
+        };
         Rows.SizeChanged += (_, _) => AlignHeader();
     }
 
@@ -220,7 +229,7 @@ public partial class Dashboard
             Child = T("后台伴随    ·    单独计时，不计入前台使用", 13, Muted, 600)
         });
         foreach (var r in report.Companions) AddRow(r, r.Audio == true ? 1 : 2);
-        Key.Children.Add(T(!report.Single ? "点击应用，选择日期查看明细" : "点击应用查看时段明细", 12, Muted));
+        Key.Children.Add(T(!report.Single ? "点击应用，选择日期查看每小时用时" : "点击应用查看每小时用时", 12, Muted));
         if (Time)
         {
             double step = span / (Cells * 1000.0);

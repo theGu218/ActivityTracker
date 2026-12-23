@@ -65,8 +65,11 @@ public partial class Dashboard
         Rows.Children.Add(new Border { BorderBrush = B(Rule), BorderThickness = new(0, 0, 0, 1), Child = button });
     }
 
+    Action? fitDetails;
+
     void ShowDetails(Row row, string color, DateOnly? dateOfRow = null, Row? parent = null, bool failed = false)
     {
+        fitDetails = null;
         Details.Children.Clear();
         var close = IconButton("\uE711", "关闭明细", () => Overlay.Visibility = Visibility.Collapsed);
         var head = new DockPanel();
@@ -81,7 +84,7 @@ public partial class Dashboard
         name.ToolTip = row.App;
         head.Children.Add(Line(AppBadges.Logo(row.Key), Space(10), name));
         DockTop(Details, head);
-        string dates = dateOfRow?.ToString("M月d日") ?? (first == last ? $"{first:M月d日}" : $"{first:M月d日} – {last:M月d日}");
+        string dates = dateOfRow?.ToString("yyyy年M月d日") ?? (first == last ? $"{first:M月d日}" : $"{first:M月d日} – {last:M月d日}");
         var info = T($"{row.Category}    /    {(row.Audio == null ? "前台使用" : row.Audio.Value ? "后台音频" : "后台挂机")}    /    {dates}", 13, Muted);
         info.Margin = new(0, 12, 0, 20);
         DockTop(Details, info);
@@ -94,18 +97,50 @@ public partial class Dashboard
             DockTop(Details, T("未获取当天报表，请返回后重试", 14, Muted));
             return;
         }
-        bool chooseDay = !report.Single && dateOfRow == null;
-        string subtitle = chooseDay ? "所选日期合计" : $"共 {row.Spans.Length} 段";
-        DockTop(Details, Wrap(Stack(T(Overview.Duration(row.Duration), 30, Accent, 600), T(subtitle, 13, Muted)), Soft, 10, new(16)));
-        if (chooseDay)
+        if (!report.Single && dateOfRow == null)
         {
+            DockTop(Details, Wrap(Stack(T(Overview.Duration(row.Duration), 30, Accent, 600),
+                T("所选日期合计", 13, Muted)), Soft, 10, new(16)));
             DockTop(Details, Wrap(T("选择有记录的日期，查看该应用当天明细", 13, Muted), Paper, 0, new(0, 16, 0, 8)));
             SelectDetailDate(row, color);
             return;
         }
-        var intro = T("使用明细", 15, Ink, 600); intro.Margin = new(0, 22, 0, 12); DockTop(Details, intro);
+        var chart = ShowHourly(row, color, dateOfRow ?? first);
+        if (row.Spans.Length == 0)
+        {
+            DockTop(Details, T("当天没有该应用的时段记录", 14, Muted));
+            return;
+        }
+        var title = T($"查看原始时段（{row.Spans.Length} 段）", 14, Accent, 600);
+        var list = new ScrollViewer
+        {
+            MaxHeight = 230, VerticalScrollBarVisibility = ScrollBarVisibility.Auto,
+            FocusVisualStyle = null, Visibility = Visibility.Collapsed
+        };
+        fitDetails = () =>
+        {
+            bool open = list.Visibility == Visibility.Visible;
+            bool compact = open && Root.ActualHeight < 690;
+            chart.Title.Visibility = chart.Graph.Visibility = compact ? Visibility.Collapsed : Visibility.Visible;
+            title.Text = compact ? "返回每小时用时" : open ? "收起原始时段" : $"查看原始时段（{row.Spans.Length} 段）";
+        };
+        var toggle = Btn(title, "展开或收起原始时段", () =>
+        {
+            bool open = list.Visibility == Visibility.Collapsed;
+            if (open) list.Content ??= RawSpans(row);
+            list.Visibility = open ? Visibility.Visible : Visibility.Collapsed;
+            fitDetails?.Invoke();
+        });
+        toggle.Background = B(Soft);
+        toggle.HorizontalContentAlignment = H.Center;
+        toggle.Padding = new(8, 10, 8, 10);
+        DockTop(Details, toggle);
+        Details.Children.Add(list);
+    }
+
+    StackPanel RawSpans(Row row)
+    {
         var items = new StackPanel();
-        if (row.Spans.Length == 0) items.Children.Add(T("当天没有该应用的时段记录", 14, Muted));
         foreach (var bar in row.Spans.OrderByDescending(s => s.Start))
         {
             var rowLine = new DockPanel();
@@ -114,6 +149,6 @@ public partial class Dashboard
             rowLine.Children.Add(T($"{date}{Clock(bar.Start, true)} – {Clock(bar.Start + bar.Duration, true)}", 13, Muted));
             items.Children.Add(new Border { BorderThickness = new(0, 0, 0, 1), BorderBrush = B(Rule), Child = rowLine, Padding = new(0, 10, 10, 10) });
         }
-        Details.Children.Add(new ScrollViewer { Content = items, VerticalScrollBarVisibility = ScrollBarVisibility.Auto, FocusVisualStyle = null });
+        return items;
     }
 }

@@ -50,6 +50,20 @@ static partial class Program
             Click(FirstRow());
             Save("detail");
             Require(view.Overlay.IsVisible, "同窗口查看详情");
+            var chart = view.Details.Children.OfType<Grid>().Single();
+            var plot = chart.Children.OfType<Grid>().Single();
+            Require(plot.Children.Count == 24 && plot.Children.OfType<Grid>().All(cell => cell.ToolTip != null),
+                "全天 24 个时段均有可悬停的区域");
+            Require(plot.Children.OfType<Grid>().First().ToolTip.ToString()!.Contains("00:00 – 01:00") &&
+                plot.Children.OfType<Grid>().Last().ToolTip.ToString()!.Contains("23:00 – 24:00"), "覆盖首尾小时");
+            var raw = view.Details.Children.OfType<ScrollViewer>().Single();
+            var expand = view.Details.Children.OfType<Button>().Single();
+            Require(!raw.IsVisible && raw.Content == null, "原始时段默认折叠且尚未创建");
+            Click(expand);
+            Save("expanded");
+            Require(raw.IsVisible && raw.Content is StackPanel, "展开原始时段");
+            Click(expand);
+            Require(!raw.IsVisible, "收起原始时段");
             Click((Button)view.Overlay.Children[0]);
             Click(view.Toggle);
             await Until(() => view.Status.Text == "已暂停", "暂停");
@@ -95,6 +109,11 @@ static partial class Program
             view.Height = view.MinHeight;
             await Task.Delay(100);
             Save("small");
+            Click(FirstRow());
+            Save("small-detail");
+            Click(view.Details.Children.OfType<Button>().Single());
+            Save("small-expanded");
+            Require(view.Details.Children.OfType<ScrollViewer>().Single().ActualHeight >= 110, "小窗口至少可见两条完整时段");
             VerifyLabels();
         }
         finally

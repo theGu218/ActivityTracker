@@ -32,7 +32,7 @@ static partial class Program
                 app.Shutdown(1);
             }
         };
-        app.Run();
+        Environment.ExitCode = app.Run();
     }
 
     static void Require(bool ok, string step)
@@ -72,6 +72,8 @@ static partial class Program
             var a = new DateTimeOffset(d.ToDateTime(new TimeOnly(8, 0))).ToUnixTimeMilliseconds();
             foreach (var r in s.Rows.Concat(s.Companions))
             {
+                var hours = HourlyUsage.Split(d, r.Spans);
+                Require(hours.Length == 24 && hours.Sum() == r.Duration, "每小时合计应与单日总时长一致");
                 for (int z = 0; z <= 4; z++)
                 {
                     long sum = 0;
