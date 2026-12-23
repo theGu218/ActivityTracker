@@ -10,6 +10,11 @@ internal static class ActivityChecks
 
     internal static void Run()
     {
+        Check(Overview.Minutes(0) == "—" && Overview.Minutes(1) == "＜1 分钟" &&
+            Overview.Minutes(59999) == "＜1 分钟" && Overview.Minutes(60000) == "1 分钟" &&
+            Overview.Minutes(3_025_000) == "50 分钟" && Overview.Minutes(545000) == "9 分钟" &&
+            Overview.Minutes(5143000) == "1 小时 25 分钟" && Overview.Minutes(90000000) == "25 小时",
+            "分钟显示不四舍五入，小时不回绕，零和不足一分钟分开");
         CheckThresholds();
         var today = DateOnly.FromDateTime(DateTime.Today);
         var yesterday = today.AddDays(-1);

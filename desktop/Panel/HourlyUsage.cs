@@ -40,7 +40,7 @@ public partial class Dashboard
         static string Range(int hour) => $"{hour:00}:00 – {hour + 1:00}:00";
 
         var summary = new DockPanel();
-        var total = Stack(T("当天使用", 13, Muted), T(Overview.Duration(row.Duration), 28, Accent, 650));
+        var total = Stack(T("当天使用", 13, Muted), T(Overview.Minutes(row.Duration), 23, Accent, 650));
         var busiest = Stack(T("使用最久的时段", 13, Muted),
             T(hours[peak] > 0 ? Range(peak) : "暂无记录", 18, Ink, 600));
         busiest.Width = 155;
@@ -74,7 +74,7 @@ public partial class Dashboard
         for (int i = 0; i < 24; i++)
         {
             plot.ColumnDefinitions.Add(new());
-            string detail = $"{Range(i)}    {Overview.Duration(hours[i])}";
+            string detail = $"{Range(i)}    {Overview.Minutes(hours[i])}";
             var hit = new Grid { Background = Brushes.Transparent, ToolTip = detail };
             AutomationProperties.SetName(hit, detail);
             ToolTipService.SetInitialShowDelay(hit, 150);

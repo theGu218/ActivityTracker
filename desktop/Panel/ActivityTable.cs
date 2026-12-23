@@ -252,7 +252,7 @@ public partial class Dashboard
         var g = new Grid();
         g.ColumnDefinitions.Add(new() { Width = new GridLength(208) });
         g.ColumnDefinitions.Add(new() { Width = new GridLength(1, GridUnitType.Star) });
-        g.ColumnDefinitions.Add(new() { Width = new GridLength(126) });
+        g.ColumnDefinitions.Add(new() { Width = new GridLength(152) });
         return g;
     }
     static void At(Grid g, UIElement e, int col) { Grid.SetColumn(e, col); g.Children.Add(e); }

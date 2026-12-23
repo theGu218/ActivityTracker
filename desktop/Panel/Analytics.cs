@@ -25,24 +25,24 @@ internal partial class Board
         foreach (var row in listed)
         {
             AppName(row, 65, y, 146);
-            Box(220, y - 5, 238, 10, Soft, 5);
-            var bar = Box(220, y - 5, Math.Max(2, 238.0 * row.Duration / model.Data.Focus), 10, ColorFor(row), 5);
+            Box(220, y - 5, 210, 10, Soft, 5);
+            var bar = Box(220, y - 5, Math.Max(2, 210.0 * row.Duration / model.Data.Focus), 10, ColorFor(row), 5);
             Tip(bar, $"{row.Category}   占专注时间的 {(double)row.Duration / model.Data.Focus:P1}");
-            Right(Overview.Duration(row.Duration), 588, y, 15, Text, 600, Digit);
+            Right(Overview.Minutes(row.Duration), 588, y, 13, Text, 600, Digit);
             y += 53;
         }
         y = 432;
         foreach (var row in model.Companions)
         {
-            AppName(row, 698, y, 126);
-            T(row.Audio == true ? "音频" : "挂机", 833, y, 13, ColorFor(row), 600);
-            Right(Overview.Duration(row.Duration), 994, y, 15, Text, 600, Digit);
+            AppName(row, 698, y, 104);
+            T(row.Audio == true ? "音频" : "挂机", 813, y, 13, ColorFor(row), 600);
+            Right(Overview.Minutes(row.Duration), 994, y, 13, Text, 600, Digit);
             y += 53;
         }
         Line(25, bottom, 588, bottom);
         Line(660, bottom, 994, bottom);
-        T($"记录总时长  {model.Awake}", 25, bottom + 30, 13, Hint);
-        Right($"闲置  {model.Idle}", 588, bottom + 30, 13, Hint);
+        T($"记录总时长  {Overview.Minutes(model.Data.Awake)}", 25, bottom + 30, 13, Hint);
+        Right($"闲置  {Overview.Minutes(model.Data.Awake - model.Data.Focus)}", 588, bottom + 30, 13, Hint);
         T("后台时长不计入专注", 660, bottom + 30, 13, Hint);
         I("\uE946", 986, bottom + 30);
     }
@@ -65,8 +65,8 @@ internal partial class Board
         }
         T(size == 1 ? "每日专注" : $"专注趋势 · 每 {size} 天一组", 25, 31, 17, Text, 650, CN);
         Right($"{first:yyyy.MM.dd} – {last:yyyy.MM.dd}", 588, 31, 13, Hint);
-        T(model.Focus, 25, 77, 30, Text, 650, Digit);
-        string average = model.Data.Trend.Length == 0 ? "—" : Overview.Duration(totals.Sum() / model.Data.Trend.Length);
+        T(Overview.Minutes(model.Data.Focus), 25, 77, 23, Text, 650, Digit);
+        string average = model.Data.Trend.Length == 0 ? "—" : Overview.Minutes(totals.Sum() / model.Data.Trend.Length);
         Right($"有记录日均  {average}", 588, 77, 13, Hint);
         double step = 522.0 / count;
         double unit = totals.Max() >= 3600000 ? 3600000 : 60000;
@@ -89,7 +89,7 @@ internal partial class Board
             else Mid(recorded[i] ? "0" : "—", x, 263, 12, Hint);
             Mid(day.ToString(size > 60 ? "yy.MM" : "M/d"), x, 301, 13, i == count - 1 ? Accent : Hint);
             string date = day == end ? $"{day:yyyy-MM-dd}" : $"{day:yyyy-MM-dd} – {end:yyyy-MM-dd}";
-            string tip = date + (recorded[i] ? "   专注 " + Overview.Duration(totals[i]) : "   无记录");
+            string tip = date + (recorded[i] ? "   专注 " + Overview.Minutes(totals[i]) : "   无记录");
             if (day == end) Hit(x - step / 2, 120, step, 195, tip + "   点击查看当天", () => select(day));
             else Tip(Box(x - step / 2, 120, step, 195, "#00000000"), tip);
         }
@@ -108,7 +108,7 @@ internal partial class Board
             var item = items[i];
             double share = (double)item.Duration / model.Data.Focus;
             double angle = share * 360;
-            string tip = $"{item.Name}   {Overview.Duration(item.Duration)}   {share:P1}";
+            string tip = $"{item.Name}   {Overview.Minutes(item.Duration)}   {share:P1}";
             double gap = items.Count > 1 ? Math.Min(angle / 4, 1) : 0.005;
             Tip(Arc(828, 153, 82, start + gap, start + angle - gap, ColorFor(i), 23, false), tip);
             start += angle;
@@ -120,7 +120,7 @@ internal partial class Board
             Tip(label, tip);
             Right($"{share:P1}", x + 151, y, 14, Text, 600, Digit);
         }
-        Mid(model.Focus, 828, 141, model.Focus.Length > 8 ? 17 : 24, Text, 650, Digit);
+        Mid(Overview.Minutes(model.Data.Focus), 828, 141, model.Focus.Length > 8 ? 12 : 14, Text, 650, Digit);
         Mid(items.Count == 0 ? "暂无专注记录" : "专注时长", 828, 173, 13, Hint);
     }
 }

@@ -34,7 +34,8 @@ public partial class Dashboard
         name.Children.Add(title);
         if (row.Audio != null) name.Children.Add(T(row.Audio.Value ? "  音频" : "  挂机", 12, Muted));
         line.Children.Add(name);
-        var total = T(Overview.Duration(row.Duration), 15, Ink, 600); total.HorizontalAlignment = H.Right;
+        var total = T(Overview.Minutes(row.Duration), 14, Ink, 600);
+        total.HorizontalAlignment = H.Right;
         At(line, total, 2);
         if (Time)
         {
@@ -57,7 +58,8 @@ public partial class Dashboard
                 double ratio = (double)c.Used / (c.Until - c.At);
                 var fill = B(color).Clone(); fill.Opacity = Math.Clamp(.22 + .78 * ratio, 0, 1);
                 var block = new Border { Background = fill, Margin = new(.5, 0, .5, 0), CornerRadius = new(2) };
-                block.ToolTip = $"{row.App}    {Clock(c.At, true)} – {Clock(c.Until, true)}\n使用 {Overview.Duration(c.Used)}  ·  {c.Parts.Length} 段";
+                string when = Clock(c.At) == Clock(c.Until) ? Clock(c.At) : $"{Clock(c.At)} – {Clock(c.Until)}";
+                block.ToolTip = $"{row.App}    {when}\n使用 {Overview.Minutes(c.Used)}  ·  {c.Parts.Length} 段";
                 ToolTipService.SetInitialShowDelay(block, 100);
                 int pos = (int)Math.Round((c.At - start) * (double)Cells / span);
                 At(cells, block, pos);
@@ -118,7 +120,7 @@ public partial class Dashboard
         }
         if (!report.Single && dateOfRow == null)
         {
-            DockTop(Details, Wrap(Stack(T(Overview.Duration(row.Duration), 30, Accent, 600),
+            DockTop(Details, Wrap(Stack(T(Overview.Minutes(row.Duration), 24, Accent, 600),
                 T("所选日期合计", 13, Muted)), Soft, 10, new(16)));
             DockTop(Details, Wrap(T("选择有记录的日期，查看该应用当天明细", 13, Muted), Paper, 0, new(0, 16, 0, 8)));
             SelectDetailDate(row, color);

@@ -60,6 +60,16 @@ public sealed class Overview
             .OrderByDescending(x => x.Duration).ToArray();
     }
 
+    // 汇总仍用毫秒。只在展示应用时省略秒，实时数字和原始时段保留秒。
+    internal static string Minutes(long ms)
+    {
+        if (ms <= 0) return "—";
+        long minutes = ms / 60000;
+        if (minutes == 0) return "＜1 分钟";
+        if (minutes < 60) return $"{minutes} 分钟";
+        return minutes % 60 == 0 ? $"{minutes / 60} 小时" : $"{minutes / 60} 小时 {minutes % 60} 分钟";
+    }
+
     public static string Duration(long ms) => $"{ms / 3600000:00}:{ms / 60000 % 60:00}:{ms / 1000 % 60:00}";
 
     public static AppLabel Describe(string key, DisplayOptions options)
