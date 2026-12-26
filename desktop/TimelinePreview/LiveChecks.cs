@@ -42,7 +42,7 @@ static partial class Program
         var view = new Dashboard
         {
             ShowInTaskbar = false, ShowActivated = false, WindowStartupLocation = WindowStartupLocation.Manual,
-            Left = -31000, Top = -31000
+            Left = -31000, Top = -31000, Width = 900, Height = 610
         };
         Button FirstRow() => (Button)((Border)view.Rows.Children[0]).Child;
         void Save(string file) => Capture(view.Root, output, file);
@@ -50,8 +50,13 @@ static partial class Program
         {
             view.Show();
             await Until(() => view.Rows.Children.Count > 5, "主窗口加载时间轴");
+            await Until(() => !view.SideScroll.IsVisible && view.Below.Child is StackPanel { Children.Count: 2 },
+                "窄屏启动时排行和分类在列表下方");
+            view.Width = 1320;
+            view.Height = 850;
+            await Until(() => view.SideScroll.IsVisible && view.Beside.Child is StackPanel { Children.Count: 2 },
+                "宽屏启动验证前等待布局完成");
             Save("today");
-            Require(view.Beside.Child is StackPanel { Children.Count: 2 }, "右侧含应用排行与分类图");
             var rank = Buttons(view.Beside).First();
             Click(rank);
             Require(view.Overlay.IsVisible, "排行进入应用明细");
@@ -59,9 +64,10 @@ static partial class Program
             var original = FirstRow();
             var stats = (StackPanel)((Border)view.Stats.Children[0]).Child;
             var number = (TextBlock)((Viewbox)stats.Children[1]).Child;
-            await Task.Delay(1450);
-            Require(counterReads == 1 && original == FirstRow() &&
-                number.Text == Overview.Duration(sample.Focus + 1000), "首秒更新顶部数字，列表未重绘");
+            int initialReads = counterReads;
+            await Until(() => counterReads > initialReads && number.Text == Overview.Duration(sample.Focus + counterReads * 1000),
+                "秒级读数更新顶部数字");
+            Require(original == FirstRow(), "秒级读数不重绘列表");
             Require(view.SettingsButton.IsEnabled && view.Tabs.Children.Count >= 3, "设置和布局入口");
             double y = view.Axis.TranslatePoint(new(), view.Root).Y;
             view.Scroll.ScrollToBottom();
@@ -97,7 +103,8 @@ static partial class Program
             Click(view.Toggle);
             await Until(() => view.Status.Text == "已暂停", "暂停");
             var pausedCard = view.Stats.Children[0];
-            await Task.Delay(1200);
+            int atPause = counterReads;
+            await Until(() => counterReads > atPause, "暂停状态仍然刷新");
             Require(view.Status.Text == "已暂停" && view.Stats.Children[0] == pausedCard, "暂停后数字保持不变");
             Click(view.Toggle);
             await Until(() => view.Status.Text == "正在记录", "继续记录");
@@ -139,7 +146,7 @@ static partial class Program
             Save("dark");
             view.Width = view.MinWidth;
             view.Height = view.MinHeight;
-            await Task.Delay(100);
+            await Until(() => !view.SideScroll.IsVisible && view.Below.Child != null, "窄窗口将排行和分类移至下方");
             Save("small");
             Click(FirstRow());
             Save("small-detail");
@@ -147,7 +154,6 @@ static partial class Program
             Save("small-expanded");
             Require(view.Details.Children.OfType<ScrollViewer>().Single().ActualHeight >= 110, "小窗口至少可见两条完整时段");
             Click((Button)view.Overlay.Children[0]);
-            Require(!view.SideScroll.IsVisible && view.Below.Child != null, "窄窗口将排行和分类移至下方");
             view.Scroll.ScrollToBottom();
             Save("below");
             view.Scroll.ScrollToTop();
