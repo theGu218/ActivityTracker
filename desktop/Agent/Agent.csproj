@@ -3,6 +3,8 @@
     <OutputType>WinExe</OutputType>
     <UseWindowsForms>true</UseWindowsForms>
     <AssemblyName>ActivityTracker</AssemblyName>
+    <!-- 托盘长期运行，避免为热点方法保留多份编译代码。 -->
+    <TieredCompilation>false</TieredCompilation>
   </PropertyGroup>
   <ItemGroup>
     <ProjectReference Include="../Core/Core.csproj" />

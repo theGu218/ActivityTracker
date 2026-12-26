@@ -29,6 +29,11 @@ public sealed class AudioGate
 
     public string[] Update(long now, IReadOnlyCollection<string> loud, IReadOnlyCollection<string> audible)
     {
+        if (audible.Count == 0 || (windows.Count == 0 && loud.Count == 0))
+        {
+            windows.Clear();
+            return [];
+        }
         foreach (var (app, pair) in windows)
             if (!audible.Contains(app) || now - pair.Last > 1500) windows.Remove(app);
         foreach (string app in loud)
