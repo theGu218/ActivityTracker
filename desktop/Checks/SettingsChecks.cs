@@ -20,6 +20,7 @@ internal static class SettingsChecks
             !(options with { Style = 2 }).Valid() && !(options with { Style = -1 }).Valid(),
             "旧设置默认暖纸，拒绝未知风格");
         var rules = new AppRules(options, ["game.exe"]);
+        CheckGroupedAudio(rules);
         using (var isolated = new History(":memory:"))
         {
             isolated.SaveDisplay(options with { Style = 7, KeepDays = 30 });
@@ -100,5 +101,30 @@ internal static class SettingsChecks
         Require(link.Read() == (true,false), "快捷方式可切换到展示看板");
         link.Apply(false, false);
         Require(!link.Read().Enabled, "仅移除测试目录中的专用快捷方式");
+    }
+
+    private static void CheckGroupedAudio(AppRules rules)
+    {
+        var frame = new AudioFrame(rules);
+        var clock = new FocusClock();
+        var start = DateTime.Today.AddHours(8);
+        for (int ms = 0; ms <= 30000; ms += 250)
+        {
+            var app = ms % 6000 < 3000 ? "player.exe" : "game.exe";
+            frame.Add(app, true);
+            frame.Add("wechat", true);
+            var audio = frame.Finish(ms);
+            if (ms % 1000 == 0)
+                clock.Observe(start.AddMilliseconds(ms), ms, rules.Apply(new("code.exe", 0, audio)));
+        }
+        Require(clock.Today.Background.SingleOrDefault() is { App: "game.exe", Audio: true, Duration: 25000 },
+            "同组进程每三秒接力播放半分钟只扣一次五秒确认期，排除应用无记录");
+        Require(frame.Finish(30250).Length == 0, "自定义组全部静音立即停止");
+        var separate = new AudioFrame(new AppRules(new(), []));
+        for (int ms = 0; ms < 12000; ms += 250)
+        {
+            separate.Add(ms % 6000 < 3000 ? "player.exe" : "game.exe", true);
+            if (separate.Finish(ms).Length != 0) throw new Exception("未分组的声音不能接力");
+        }
     }
 }

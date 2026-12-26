@@ -30,6 +30,12 @@ public sealed class AppRules
 
     private string Resolve(string name) => aliases.GetValueOrDefault(name, name);
 
+    internal string? AudioKey(string name)
+    {
+        string key = Resolve(name);
+        return excluded.Contains(key) ? null : key;
+    }
+
     private string[] Filter(string[] apps) => apps.Length == 0 ? [] :
         apps.Select(Resolve).Where(k => !excluded.Contains(k)).Distinct().ToArray();
 
