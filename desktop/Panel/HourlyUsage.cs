@@ -40,7 +40,7 @@ public partial class Dashboard
         static string Range(int hour) => $"{hour:00}:00 – {hour + 1:00}:00";
 
         var summary = new DockPanel();
-        var total = Stack(T("当天使用", 13, Muted), T(Overview.Minutes(row.Duration), 23, Accent, 650));
+        var total = Stack(T("当天使用", 13, Muted), T(Overview.Minutes(row.Duration), 24, Accent, 650));
         var busiest = Stack(T("使用最久的时段", 13, Muted),
             T(hours[peak] > 0 ? Range(peak) : "暂无记录", 18, Ink, 600));
         busiest.Width = 155;

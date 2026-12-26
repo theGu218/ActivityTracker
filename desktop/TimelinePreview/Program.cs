@@ -52,9 +52,8 @@ static partial class Program
         Require(done(), step);
     }
 
-    static void Capture(Dashboard view, string output, string file)
+    static void Capture(FrameworkElement root, string output, string file)
     {
-        var root = view.Root;
         root.UpdateLayout();
         var bmp = new RenderTargetBitmap((int)root.ActualWidth, (int)root.ActualHeight, 96, 96, PixelFormats.Pbgra32);
         bmp.Render(root);

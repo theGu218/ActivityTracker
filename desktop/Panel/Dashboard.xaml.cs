@@ -34,7 +34,10 @@ public partial class Dashboard : Window
     public Dashboard()
     {
         InitializeComponent();
+        Width = Math.Max(MinWidth, Math.Min(Width, SystemParameters.WorkArea.Width - 24));
+        Height = Math.Max(MinHeight, Math.Min(Height, SystemParameters.WorkArea.Height - 24));
         InitializeTimeline();
+        TimelinePanel.SizeChanged += (_, _) => PlaceSummary();
         ShowActivated = Bridge.CheckId == Guid.Empty;
         Toggle.IsEnabled = Theme.IsEnabled = false;
         Palette(0, false);
@@ -157,6 +160,7 @@ public partial class Dashboard : Window
     private Task ChangeRange()
     {
         Scroller.ScrollToHome();
+        SideScroll.ScrollToHome();
         return Refresh();
     }
 
@@ -289,9 +293,14 @@ public partial class Dashboard : Window
         Button[] ranges = [Today, Week, Month, All, Custom];
         for (int i = 0; i < ranges.Length; i++)
         {
-            ranges[i].Background = i == period ? B(Paper) : Brushes.Transparent;
-            ranges[i].Foreground = i == period ? B(Accent) : B(Muted);
-            ranges[i].FontWeight = i == period ? FontWeights.SemiBold : FontWeights.Normal;
+            var button = ranges[i];
+            button.Background = i == period ? B(Ink) : Brushes.Transparent;
+            button.Foreground = i == period ? B(look.Bg) : B(Ink);
+            button.BorderThickness = new(1);
+            button.BorderBrush = B(i == period ? Ink : Rule);
+            button.FontSize = 13;
+            button.Padding = new(15, 6, 15, 6);
+            button.Margin = new(0, 0, 7, 0);
         }
         TimelinePanel.Visibility = layout == 0 ? Visibility.Visible : Visibility.Collapsed;
         Scroller.Visibility = layout == 0 ? Visibility.Collapsed : Visibility.Visible;
@@ -358,17 +367,40 @@ public partial class Dashboard : Window
         Resources["Error"] = B(look.Error);
         Resources["Radius"] = new CornerRadius(look.Radius);
         Resources["ControlRadius"] = new CornerRadius(look.Control);
+        Resources["Rail"] = B(look.Rail);
+        Resources["Mark"] = B(Accent);
+        Wordmark.FontFamily = new(look.Heading);
+        Headline.FontFamily = new(look.Heading);
+        DateTitle.FontFamily = new(look.Digits);
+        Icon = new DrawingImage(new DrawingGroup
+        {
+            Children =
+            {
+                new GeometryDrawing(B(Accent), null, new RectangleGeometry(new Rect(0, 0, 32, 32), 8, 8)),
+                new GeometryDrawing(null, new Pen(B(look.OnAccent), 3), Geometry.Parse("M9,12 V20 M16,6 V26 M23,10 V22"))
+            }
+        });
         Tabs.Children.Clear();
+        string[] glyphs = ["\uE9D2", "\uE9D9", "\uE823"];
         for (int i = 0; i < LayoutNames.Length; i++)
         {
             int index = i;
-            var tab = Btn(T(LayoutNames[i], 14, i == layout ? Accent : Muted, i == layout ? 650 : 500),
-                $"{LayoutNames[i]}  Ctrl+{i + 1}", () => ChooseLayout(index));
-            if (i == layout) tab.Background = B(Soft);
-            Tabs.Children.Add(tab);
+            Nav(glyphs[i], LayoutNames[i], () => ChooseLayout(index), i == layout, $"  Ctrl+{i + 1}");
         }
-        Tabs.Children.Add(Space(8));
-        Tabs.Children.Add(IconButton("\uECAA", "应用管理", () => EditApp()));
-        Tabs.Children.Add(IconButton("\uE8FD", "挂机名单", EditList));
+        Tabs.Children.Add(new Border { Height = 1, Margin = new(10, 15, 10, 15), Background = B(Rule) });
+        Nav("\uECAA", "应用管理", () => EditApp());
+        Nav("\uE8FD", "挂机名单", EditList);
+
+        void Nav(string glyph, string label, Action click, bool active = false, string keys = "")
+        {
+            var symbol = T(glyph, 16, active ? Strong : Muted);
+            symbol.FontFamily = Symbols;
+            var b = Btn(Line(symbol, Space(13), T(label, 14, active ? Ink : Muted, active ? 650 : 450)), label + keys, click);
+            b.HorizontalContentAlignment = HorizontalAlignment.Left;
+            b.Padding = new(13, 11, 10, 11);
+            b.Margin = new(0, 2, 0, 2);
+            if (active) b.Background = B("#24" + Accent[1..]);
+            Tabs.Children.Add(b);
+        }
     }
 }

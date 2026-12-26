@@ -10,12 +10,12 @@ internal partial class Board
         int count = Math.Max(2, Math.Max(listed.Length, model.Companions.Length));
         double bottom = 421 + 53 * count;
         Height = bottom + 62;
-        Box(0, 0, 616, 328, Layer, 17, Rule);
-        Box(634, 0, 388, 328, Layer, 17, Rule);
+        Box(0, 0, 616, 328, Layer, look.Radius, Rule);
+        Box(634, 0, 388, 328, Layer, look.Radius, Rule);
         DrawTrend();
         DrawCategories();
-        Box(0, 346, 616, Height - 346, Layer, 17, Rule);
-        Box(634, 346, 388, Height - 346, Layer, 17, Rule);
+        Box(0, 346, 616, Height - 346, Layer, look.Radius, Rule);
+        Box(634, 346, 388, Height - 346, Layer, look.Radius, Rule);
         T("应用排行", 25, 380, 17, Text, 650, CN);
         T("后台伴随", 660, 380, 17, Text, 650, CN);
         Right("独立计时", 994, 380, 13, Hint);
@@ -87,7 +87,7 @@ internal partial class Board
             string color = i == count - 1 ? Accent : "#88" + Accent[1..];
             if (h > 0) Box(x - 17, 276 - Math.Max(2, h), 34, Math.Max(2, h), color, 5);
             else Mid(recorded[i] ? "0" : "—", x, 263, 12, Hint);
-            Mid(day.ToString(size > 60 ? "yy.MM" : "M/d"), x, 301, 13, i == count - 1 ? Accent : Hint);
+            Mid(day.ToString(size > 60 ? "yy.MM" : "M/d"), x, 301, 13, i == count - 1 ? look.StrongColors[model.Data.Display.Hue] : Hint);
             string date = day == end ? $"{day:yyyy-MM-dd}" : $"{day:yyyy-MM-dd} – {end:yyyy-MM-dd}";
             string tip = date + (recorded[i] ? "   专注 " + Overview.Minutes(totals[i]) : "   无记录");
             if (day == end) Hit(x - step / 2, 120, step, 195, tip + "   点击查看当天", () => select(day));

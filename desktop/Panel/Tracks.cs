@@ -15,7 +15,7 @@ public partial class Dashboard
         var color = groupRow ? Muted : row.Audio switch { true => look.Blue, false => look.Purple, _ => Accent };
         var line = Columns(); line.Height = 48;
         var title = T(groupRow ? $"{row.App}  ·  {report.Brief.Length}" : row.App,
-            nested ? 13 : 14, nested ? Muted : Ink, 550);
+            nested ? 12 : 13, nested ? Muted : Ink, 500);
         title.MaxWidth = NameWidth - (row.Audio.HasValue ? 78 : nested ? 64 : 44);
         title.ToolTip = groupRow ? "单次不足 30 秒且当天累计不足 3 分钟" : row.App;
         var name = Line();

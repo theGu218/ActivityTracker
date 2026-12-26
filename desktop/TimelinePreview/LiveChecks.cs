@@ -10,6 +10,8 @@ static partial class Program
         using var stop = new CancellationTokenSource();
         var today = DateOnly.FromDateTime(DateTime.Today);
         var sample = Samples.Load(today, today).Data;
+        sample = sample with { Trend = Enumerable.Range(0, 7)
+            .Select(i => new DailyFocus(today.AddDays(i - 6), i == 6 ? sample.Focus : (3 + i % 3) * 3600000L)).ToArray() };
         var options = sample.Display with { Theme = 1 };
         bool paused = false;
         int counterReads = 0;
@@ -43,14 +45,20 @@ static partial class Program
             Left = -31000, Top = -31000
         };
         Button FirstRow() => (Button)((Border)view.Rows.Children[0]).Child;
-        void Save(string file) => Capture(view, output, file);
+        void Save(string file) => Capture(view.Root, output, file);
         try
         {
             view.Show();
             await Until(() => view.Rows.Children.Count > 5, "主窗口加载时间轴");
             Save("today");
+            Require(view.Beside.Child is StackPanel { Children.Count: 2 }, "右侧含应用排行与分类图");
+            var rank = Buttons(view.Beside).First();
+            Click(rank);
+            Require(view.Overlay.IsVisible, "排行进入应用明细");
+            Click((Button)view.Overlay.Children[0]);
             var original = FirstRow();
-            var number = (TextBlock)((StackPanel)((StackPanel)((Border)view.Stats.Children[0]).Child).Children[0]).Children[1];
+            var stats = (StackPanel)((Border)view.Stats.Children[0]).Child;
+            var number = (TextBlock)((Viewbox)stats.Children[1]).Child;
             await Task.Delay(1450);
             Require(counterReads == 1 && original == FirstRow() &&
                 number.Text == Overview.Duration(sample.Focus + 1000), "首秒更新顶部数字，列表未重绘");
@@ -138,6 +146,51 @@ static partial class Program
             Click(view.Details.Children.OfType<Button>().Single());
             Save("small-expanded");
             Require(view.Details.Children.OfType<ScrollViewer>().Single().ActualHeight >= 110, "小窗口至少可见两条完整时段");
+            Click((Button)view.Overlay.Children[0]);
+            Require(!view.SideScroll.IsVisible && view.Below.Child != null, "窄窗口将排行和分类移至下方");
+            view.Scroll.ScrollToBottom();
+            Save("below");
+            view.Scroll.ScrollToTop();
+            for (int z = 1; z <= 4; z++)
+            {
+                Click(Buttons(view.Actions).Single(b => b.ToolTip as string == "放大"));
+                view.UpdateLayout();
+                Require(Buttons(view.Actions).Any(b => b.Content is TextBlock n && n.Text == $"{1 << z}×"), "缩放时段");
+            }
+            Save("zoom");
+            Click(Buttons(view.Actions).Single(b => b.ToolTip as string == "显示全天范围"));
+            view.Width = 1320;
+            view.Height = 850;
+            await Until(() => view.SideScroll.IsVisible && view.Beside.Child != null, "宽窗口并排显示摘要");
+            foreach (var style in new[] { 0, 1 })
+            foreach (var mode in new[] { 1, 2 })
+            {
+                string name = (style == 0 ? "paper" : "ink") + (mode == 1 ? "-light" : "-dark");
+                for (int layout = 0; layout < 3; layout++)
+                {
+                    options = options with { Style = style, Theme = mode, Layout = layout };
+                    var old = view.Tabs.Children[0];
+                    Click(view.RefreshButton);
+                    await Until(() => old != view.Tabs.Children[0], "切换风格和布局");
+                    Save(name + "-" + layout);
+                }
+                var settings = new Settings(sample with { Display = options with { Layout = 0 } }, 1)
+                {
+                    ShowInTaskbar = false, ShowActivated = false, WindowStartupLocation = WindowStartupLocation.Manual,
+                    Left = -31000, Top = -31000
+                };
+                try
+                {
+                    settings.Show();
+                    var body = (Grid)settings.Content;
+                    Capture(body, output, name + "-settings");
+                    var change = Buttons(body).Single(x => x.ToolTip as string == (style == 0 ? "墨夜" : "暖纸"));
+                    var before = body.Background.ToString();
+                    Click(change);
+                    Require(before != body.Background.ToString(), "切换风格立即预览");
+                }
+                finally { settings.Close(); }
+            }
             VerifyLabels();
         }
         finally
@@ -145,6 +198,27 @@ static partial class Program
             view.Close();
             stop.Cancel();
             await server;
+        }
+    }
+
+    static IEnumerable<Button> Buttons(UIElement element)
+    {
+        if (element is Button button) yield return button;
+        if (element is Panel panel)
+        {
+            foreach (UIElement child in panel.Children)
+                foreach (var b in Buttons(child)) yield return b;
+        }
+        else
+        {
+            UIElement? nested = element switch
+            {
+                Border border => border.Child,
+                ContentControl control => control.Content as UIElement,
+                _ => null
+            };
+            if (nested != null)
+                foreach (var b in Buttons(nested)) yield return b;
         }
     }
 

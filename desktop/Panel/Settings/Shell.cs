@@ -66,8 +66,12 @@ partial class Settings
         dark = theme == 0 ? Dashboard.SystemDark() : theme == 2;
         Resources["Focus"] = B(accent); Resources["Hover"] = B(palette.Hover); root.Background = B(Bg);
         root.Children.Clear();
-        var logo = Pad(Icon("\uE823", 23, onAccent), accent, 11, new Thickness(8));
-        var word = T("ActivityTracker", 19, Ink, 650); word.FontFamily = new("Segoe UI Variable Display, Segoe UI");
+        var logo = Pad(new System.Windows.Shapes.Path
+        {
+            Data = Geometry.Parse("M3,7 V17 M10,1 V23 M17,5 V19"), Stroke = B(onAccent),
+            StrokeThickness = 3, StrokeStartLineCap = PenLineCap.Round, StrokeEndLineCap = PenLineCap.Round
+        }, palette.Accents[hue], 9, new Thickness(7, 5, 8, 6));
+        var word = T("ActivityTracker", 17, Ink, 650); word.FontFamily = new(palette.Heading);
         var sidebar = Stack(Place(Line(logo, Place(word, M(11))), M(9, 8, 0, 30)));
         search = Field("", "搜索设置");
         var ph = Place(T("搜索设置", 14, Hint), M(6)); ph.IsHitTestVisible = false;

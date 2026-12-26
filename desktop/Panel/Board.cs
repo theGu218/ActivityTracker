@@ -121,7 +121,7 @@ internal partial class Board : Canvas
             Hit(x-40,y-16,maxWidth+40,32,"展开或收起其他短时使用",toggleBrief);
             return;
         }
-        Logo(row.Key,x-24,y);
+        Add(AppBadges.Logo(row.Key), x - 37.5, y - 13.5);
         Hit(x-40,y-16,maxWidth+40,32,row.App+"  ·  "+row.Category+"  ·  编辑名称和分类",()=>edit(row.Key));
     }
 
@@ -132,17 +132,4 @@ internal partial class Board : Canvas
         true => Blue, false => Purple,
         _ => ColorFor(Array.FindIndex(model.Categories,c=>c.Name==row.Category))
     };
-
-    private void Logo(string key, double cx, double cy, double size=25)
-    {
-        int index = AppArt.Index(key);
-        if (index < 0)
-        {
-            Box(cx-12,cy-12,24,24,Soft,6);
-            var first = System.Globalization.StringInfo.GetNextTextElement(key);
-            Mid(first.ToUpperInvariant(),cx,cy,13,Accent,600);
-            return;
-        }
-        Add(AppArt.Create(index,size),cx-size/2,cy-size/2);
-    }
 }
