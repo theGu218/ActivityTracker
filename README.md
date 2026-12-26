@@ -1,7 +1,7 @@
 # ActivityTracker
 > **[2.0 桌面预览版的下载、运行与验收](docs/DESKTOP.md)**
 >
-> 当前开发主线是 Windows x64 桌面版。打开 `ActivityTracker.exe` 即可查看今天使用了哪些应用，点击应用可查看每小时用时。关闭看板后默认由托盘继续记录。开发版沿用 **2.0.0-preview.4** 的版本号，近期改动见[更新日志](changelog.md)。
+> 当前开发主线是 Windows x64 桌面版。打开 `ActivityTracker.exe` 即可查看今天使用了哪些应用，点击应用可查看每小时用时。关闭看板后默认由托盘继续记录。开发版沿用 **2.0.0-preview.4** 的版本号，近期改动见[桌面版更新日志](docs/DESKTOP.md#开发版更新记录)。
 
 ## Python 版（维护中）
 
