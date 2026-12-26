@@ -176,6 +176,7 @@ internal sealed class Tray : ApplicationContext
                 if (changed) ConfigureTiming();
             }
             catch (SqliteException) { error = "无法保存设置，请重试。"; }
+            catch (InvalidDataException ex) { error = ex.Message; }
             catch (ArgumentException ex) { error = ex.Message; }
         }
         if (action == ActionId.SetAllowlist && names != null && !quitting)

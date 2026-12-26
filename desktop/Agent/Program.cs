@@ -31,6 +31,11 @@ internal static class Program
             Application.Run(tray);
             return 0;
         }
+        catch (InvalidDataException ex)
+        {
+            MessageBox.Show("未启动记录。" + ex.Message, "ActivityTracker", MessageBoxButtons.OK, MessageBoxIcon.Warning);
+            return 1;
+        }
         catch (Exception ex) when (ex is SqliteException or IOException or UnauthorizedAccessException
                                    or TimeoutException or OperationCanceledException)
         {

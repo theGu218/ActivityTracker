@@ -20,6 +20,17 @@ internal static class SettingsChecks
             !(options with { Style = 2 }).Valid() && !(options with { Style = -1 }).Valid(),
             "旧设置默认暖纸，拒绝未知风格");
         var rules = new AppRules(options, ["game.exe"]);
+        using (var isolated = new History(":memory:"))
+        {
+            isolated.SaveDisplay(options with { Style = 7, KeepDays = 30 });
+            var recovered = isolated.LoadDisplay();
+            Require(recovered is { Style: 0, Theme: 0, Hue: 6, Layout: 2, KeepDays: 30, Interval: 5 } &&
+                new AppRules(recovered, []).Apply(new("wechat", 0)).Excluded &&
+                recovered.Aliases["player.exe"] == "game.exe", "外观编号异常时仍保留排除、分组和保留期限");
+            isolated.SaveDisplay(options with { KeepDays = -1 });
+            try { isolated.LoadDisplay(); throw new Exception("隐私设置异常时不应静默恢复默认值"); }
+            catch (InvalidDataException) { }
+        }
         Require(options.Valid() && !(options with { Aliases = new() { ["game.exe"] = "game.exe" } }).Valid(),
             "禁止递归进程组");
         var clock = new FocusClock();
