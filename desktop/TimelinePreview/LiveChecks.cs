@@ -192,6 +192,20 @@ static partial class Program
                 finally { settings.Close(); }
             }
             VerifyLabels();
+            // 七次短访总计比唯一达标的应用更长，但不能改变排行榜的比例。
+            long at = new DateTimeOffset(DateTime.Today).ToUnixTimeMilliseconds();
+            sample = sample with
+            {
+                Focus = 175000, Awake = 460000, Background = [],
+                Spans = [.. Enumerable.Range(0, 7).Select(i => new FocusSpan("qq", at + i * 60000, 20000, true)),
+                    new("code.exe", at + 420000, 35000, true)]
+            };
+            options = options with { Layout = 0 };
+            Click(view.RefreshButton);
+            await Until(() => view.SideScroll.IsVisible && Buttons(view.Beside).Count() == 1, "只有达标应用上榜");
+            var line = (DockPanel)Buttons(view.Beside).Single().Content;
+            var track = (Grid)((StackPanel)line.Children[1]).Children[1];
+            Require(track.ColumnDefinitions[0].Width.Value == 1, "榜首应满格，排除未达标的短时应用");
         }
         finally
         {
