@@ -130,6 +130,6 @@ internal partial class Board : Canvas
     private string ColorFor(Row row) => row.Audio switch
     {
         true => Blue, false => Purple,
-        _ => ColorFor(Array.FindIndex(model.Categories,c=>c.Name==row.Category))
+        _ => ColorFor(model.ChartCategoryIndex(row.Category))
     };
 }

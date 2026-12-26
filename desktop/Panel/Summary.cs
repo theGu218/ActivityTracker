@@ -79,9 +79,7 @@ public partial class Dashboard
 
     StackPanel CategorySummary()
     {
-        var list = report.Categories.Take(4).ToArray();
-        if (report.Categories.Length > 4)
-            list[3] = new("其余分类", report.Categories.Skip(3).Sum(c => c.Duration));
+        var list = report.ChartCategories;
         var ring = new Grid { Width = 90, Height = 90, Margin = new(0, 0, 16, 0) };
         var legend = Stack();
         double position = 0;

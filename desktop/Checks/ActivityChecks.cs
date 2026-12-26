@@ -16,6 +16,7 @@ internal static class ActivityChecks
             Overview.Minutes(5143000) == "1 小时 25 分钟" && Overview.Minutes(90000000) == "25 小时",
             "分钟显示不四舍五入，小时不回绕，零和不足一分钟分开");
         CheckThresholds();
+        CheckChartCategories();
         CheckLegacySettings();
         var today = DateOnly.FromDateTime(DateTime.Today);
         var yesterday = today.AddDays(-1);
@@ -56,6 +57,25 @@ internal static class ActivityChecks
             combined.Rows.Single().Key == "other.exe" && both.Trend.Sum(x => x.Focus) == both.Focus &&
             combined.Categories.Sum(x => x.Duration) == both.Focus,
             "系统时段计入单日、多日、分类和趋势，不出现在排行或短时分组");
+    }
+
+    static void CheckChartCategories()
+    {
+        var sample = new Snapshot(0, 0, false, false, 180000, 180000, [])
+        {
+            Display = new() { HiddenApps = ["explorer.exe"] },
+            Totals = [new("code.exe", 60000, 0, 0), new("chrome.exe", 50000, 0, 0),
+                new("qq", 40000, 0, 0), new("explorer.exe", 30000, 0, 0)]
+        };
+        var four = new Overview(sample);
+        Check(four.ChartCategories.Length == 4 && four.ChartCategories[3].Name == "已隐藏应用",
+            "恰好四类不折叠，隐藏用时保留");
+        var five = new Overview(sample with { Awake = 190000, Focus = 190000,
+            Totals = [.. sample.Totals, new AppTotal("notepad.exe", 10000, 0, 0) { ShortOnly = true }] });
+        Check(five.ChartCategories.Length == 4 && five.ChartCategories[3] == new CategoryTotal("其余分类", 40000) &&
+            five.ChartCategories.Sum(c => c.Duration) == five.Data.Focus &&
+            five.ChartCategoryIndex("办公") == 3 && five.ChartCategoryIndex("已隐藏应用") == 3,
+            "两张分类图合并第四类及以后，颜色一致并计入短时用时");
     }
 
     static void CheckLegacySettings()

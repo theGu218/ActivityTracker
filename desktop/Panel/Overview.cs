@@ -22,6 +22,7 @@ public sealed class Overview
     internal Row[] SummaryRows { get; }
     public Row[] Companions { get; }
     public CategoryTotal[] Categories { get; }
+    internal CategoryTotal[] ChartCategories { get; }
     public double Ratio => Data.Awake == 0 ? 0 : Math.Clamp((double)Data.Focus / Data.Awake, 0, 1);
 
     public Overview(Snapshot snapshot)
@@ -77,7 +78,12 @@ public sealed class Overview
                 hiddenSpans.OrderBy(s => s.Start).ToArray())];
         Categories = ClockRows.GroupBy(x => x.Category).Select(g => new CategoryTotal(g.Key, g.Sum(x => x.Duration)))
             .OrderByDescending(x => x.Duration).ToArray();
+        ChartCategories = Categories.Length <= 4 ? Categories :
+            [.. Categories.Take(3), new("其余分类", Categories.Skip(3).Sum(c => c.Duration))];
     }
+
+    internal int ChartCategoryIndex(string category) =>
+        Math.Min(3, Array.FindIndex(Categories, c => c.Name == category));
 
     // 汇总仍用毫秒。只在展示应用时省略秒，实时数字和原始时段保留秒。
     internal static string Minutes(long ms)
