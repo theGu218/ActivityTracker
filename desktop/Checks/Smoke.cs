@@ -9,9 +9,16 @@ static class Smoke
         Process Launch(string flags) => Process.Start(new ProcessStartInfo(exe, flags)
             { UseShellExecute = false })!;
         using var agent = Launch("--service");
+        void Memory(string phase)
+        {
+            agent.Refresh();
+            Console.WriteLine($"{phase} · 后台工作集 {agent.WorkingSet64 / 1048576.0:F1} MiB，" +
+                $"私有 {agent.PrivateMemorySize64 / 1048576.0:F1} MiB，峰值工作集 {agent.PeakWorkingSet64 / 1048576.0:F1} MiB");
+        }
         try
         {
             var first = await Bridge.Send(ActionId.Read, 12000);
+            Memory("仅托盘");
             Require(first.Display.HiddenApps?.Contains("explorer.exe") == true &&
                     first.Display.HiddenApps.Contains("activitytracker.panel.exe") &&
                     !first.Display.Excluded.Contains("activitytracker.panel.exe"),
@@ -58,6 +65,7 @@ static class Smoke
                 var again = await Bridge.Send(ActionId.Show);
                 Require(again.Window == panel.Id && panel.MainWindowHandle != 0, "重复打开复用同一个窗口");
                 await Task.Delay(2200);
+                Memory("看板打开");
                 Require(panel.CloseMainWindow() && panel.WaitForExit(6000) && panel.ExitCode == 0,
                         "关闭窗口后界面进程正常释放");
                 var closed = await Bridge.Send(ActionId.Read);
@@ -65,8 +73,7 @@ static class Smoke
                 Require(closed.Window == 0 && (await Bridge.Send(ActionId.Read)).Awake > closed.Awake,
                         "关闭看板后后台继续记录");
             }
-            agent.Refresh();
-            Console.WriteLine($"后台工作集 {agent.WorkingSet64 / 1048576.0:F1} MiB，私有 {agent.PrivateMemorySize64 / 1048576.0:F1} MiB");
+            Memory(ui ? "看板关闭后" : "测试结束");
             Require(agent.WorkingSet64 < 80 * 1048576L, "后台工作集低于 80 MiB");
         }
         finally

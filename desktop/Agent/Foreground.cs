@@ -38,13 +38,20 @@ public static class Foreground
         return ProcessGroup(pid);
     }
 
+    [ThreadStatic] private static char[]? pathBuffer;
+
     internal static string? ProcessGroup(uint pid)
     {
         using var handle = OpenProcess(0x1000, false, pid); // PROCESS_QUERY_LIMITED_INFORMATION
         if (handle.IsInvalid) return null;
-        char[] path = new char[1024];
+        // 焦点与音频线程分别复用缓冲区，不在两次查询之间保留路径。
+        char[] path = pathBuffer ??= new char[1024];
         int length = path.Length;
-        if (!QueryFullProcessImageName(handle, 0, path, ref length)) return null;
-        return Group(Path.GetFileName(path.AsSpan(0, length)).ToString());
+        try
+        {
+            if (!QueryFullProcessImageName(handle, 0, path, ref length)) return null;
+            return Group(Path.GetFileName(path.AsSpan(0, length)).ToString());
+        }
+        finally { path.AsSpan().Clear(); }
     }
 }

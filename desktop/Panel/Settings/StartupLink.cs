@@ -19,13 +19,17 @@ internal sealed class StartupLink
         exe = testDirectory != null ? Environment.ProcessPath! : Path.GetFullPath(Path.Combine(AppContext.BaseDirectory, "..", "ActivityTracker.exe"));
     }
 
-    internal (bool Enabled, bool Hidden) Read()
+    internal readonly record struct State(bool Enabled, bool Hidden, bool Stale = false);
+
+    internal State Read()
     {
-        if (isolated || !File.Exists(path)) return (false, true);
-        return Use(link =>
+        if (isolated || !File.Exists(path)) return new(false, true);
+        return Use<State>(link =>
         {
             if ((string)link.Description != Marker) throw new IOException("启动文件同名，请自行确认。");
-            return (true, (string)link.Arguments == "--service");
+            string target = link.TargetPath;
+            bool valid = string.Equals(target, exe, StringComparison.OrdinalIgnoreCase) && File.Exists(exe);
+            return new(valid, (string)link.Arguments == "--service", !valid);
         });
     }
 
@@ -35,7 +39,7 @@ internal sealed class StartupLink
         var current = Read();
         if (!enabled)
         {
-            if (current.Enabled) File.Delete(path);
+            if (current.Enabled || current.Stale) File.Delete(path);
             return;
         }
         if (!File.Exists(exe)) throw new IOException("请从完整解压的桌面目录启动。");

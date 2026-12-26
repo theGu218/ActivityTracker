@@ -25,14 +25,15 @@ public partial class Dashboard
     void RenderSummary()
     {
         summary.Children.Clear();
-        if (report.Rows.Length > report.Brief.Length)
+        var rankedApps = report.SummaryRows.Where(r => r.Key.Length != 0).Take(5).ToArray();
+        if (rankedApps.Length > 0)
         {
             var list = Stack();
             var header = new DockPanel();
             Right(header, T("按时长", 12, Muted));
             header.Children.Add(T("应用排行", 16, Ink, 650));
             list.Children.Add(header);
-            foreach (var row in report.SummaryRows.Where(r => r.Key.Length != 0).Take(5))
+            foreach (var row in rankedApps)
             {
                 var line = new DockPanel();
                 var logo = AppBadges.Logo(row.Key);
@@ -45,7 +46,7 @@ public partial class Dashboard
                 Right(title, duration);
                 title.Children.Add(T(row.App, 13, Ink, 500));
                 var track = new Grid { Height = 5, Margin = new(0, 6, 0, 0) };
-                double ratio = (double)row.Duration / report.Rows[0].Duration;
+                double ratio = (double)row.Duration / rankedApps[0].Duration;
                 track.ColumnDefinitions.Add(new() { Width = new(ratio, GridUnitType.Star) });
                 track.ColumnDefinitions.Add(new() { Width = new(1 - ratio, GridUnitType.Star) });
                 track.Children.Add(new Border { Background = B(look.Track), CornerRadius = new(3) });
@@ -78,9 +79,7 @@ public partial class Dashboard
 
     StackPanel CategorySummary()
     {
-        var list = report.Categories.Take(4).ToArray();
-        if (report.Categories.Length > 4)
-            list[3] = new("其余分类", report.Categories.Skip(3).Sum(c => c.Duration));
+        var list = report.ChartCategories;
         var ring = new Grid { Width = 90, Height = 90, Margin = new(0, 0, 16, 0) };
         var legend = Stack();
         double position = 0;

@@ -39,7 +39,7 @@ public sealed class FocusClock(Func<DateOnly, Day>? load = null)
     public Day Today { get; private set; } = new(default);
     public event Action<DateOnly, long, FocusSpan?>? Recorded;
     public event Action<DateOnly, BackgroundSpan>? Accompanied;
-    private Dictionary<string, BackgroundSpan> active = [];
+    private Dictionary<string, BackgroundSpan> active = [], next = [];
     private DateTime start;
     private long idleLimit = 180_000;
     private int gapLimit = 3000;
@@ -128,7 +128,7 @@ public sealed class FocusClock(Func<DateOnly, Day>? load = null)
             active.Clear();
             return;
         }
-        var next = new Dictionary<string, BackgroundSpan>();
+        next.Clear();
         void Count(string app, bool audio)
         {
             if (app == focus || audio && app == previous.App || next.ContainsKey(app)) return;
@@ -141,6 +141,6 @@ public sealed class FocusClock(Func<DateOnly, Day>? load = null)
         }
         foreach (string app in previous.Audio ?? []) Count(app, true);
         foreach (string app in previous.Standby ?? []) Count(app, false);
-        active = next;
+        (active, next) = (next, active);
     }
 }

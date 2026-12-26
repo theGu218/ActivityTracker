@@ -20,6 +20,18 @@ internal static class SettingsChecks
             !(options with { Style = 2 }).Valid() && !(options with { Style = -1 }).Valid(),
             "旧设置默认暖纸，拒绝未知风格");
         var rules = new AppRules(options, ["game.exe"]);
+        CheckGroupedAudio(rules);
+        using (var isolated = new History(":memory:"))
+        {
+            isolated.SaveDisplay(options with { Style = 7, KeepDays = 30 });
+            var recovered = isolated.LoadDisplay();
+            Require(recovered is { Style: 0, Theme: 0, Hue: 6, Layout: 2, KeepDays: 30, Interval: 5 } &&
+                new AppRules(recovered, []).Apply(new("wechat", 0)).Excluded &&
+                recovered.Aliases["player.exe"] == "game.exe", "外观编号异常时仍保留排除、分组和保留期限");
+            isolated.SaveDisplay(options with { KeepDays = -1 });
+            try { isolated.LoadDisplay(); throw new Exception("隐私设置异常时不应静默恢复默认值"); }
+            catch (InvalidDataException) { }
+        }
         Require(options.Valid() && !(options with { Aliases = new() { ["game.exe"] = "game.exe" } }).Valid(),
             "禁止递归进程组");
         var clock = new FocusClock();
@@ -84,10 +96,50 @@ internal static class SettingsChecks
 
         var link = new StartupLink(dir);
         link.Apply(true, true);
-        Require(link.Read() == (true,true), "隔离目录创建静默启动快捷方式");
+        Require(link.Read() == new StartupLink.State(true, true), "隔离目录创建静默启动快捷方式");
+        var shell = Activator.CreateInstance(Type.GetTypeFromProgID("WScript.Shell")!)!;
+        object shortcut = ((dynamic)shell).CreateShortcut(Path.Combine(dir, "ActivityTracker.Desktop.lnk"));
+        try
+        {
+            ((dynamic)shortcut).TargetPath = Path.Combine(dir, "old-version.exe");
+            ((dynamic)shortcut).Save();
+        }
+        finally
+        {
+            System.Runtime.InteropServices.Marshal.ReleaseComObject(shortcut);
+            System.Runtime.InteropServices.Marshal.ReleaseComObject(shell);
+        }
+        Require(link.Read() is { Enabled: false, Stale: true, Hidden: true }, "不能将目标已失效的快捷方式显示为正常启用");
+        link.Apply(true, true);
+        Require(link.Read() == new StartupLink.State(true, true), "修复后仍然静默启动");
         link.Apply(true, false);
-        Require(link.Read() == (true,false), "快捷方式可切换到展示看板");
+        Require(link.Read() == new StartupLink.State(true, false), "快捷方式可切换到展示看板");
         link.Apply(false, false);
         Require(!link.Read().Enabled, "仅移除测试目录中的专用快捷方式");
+    }
+
+    private static void CheckGroupedAudio(AppRules rules)
+    {
+        var frame = new AudioFrame(rules);
+        var clock = new FocusClock();
+        var start = DateTime.Today.AddHours(8);
+        for (int ms = 0; ms <= 30000; ms += 250)
+        {
+            var app = ms % 6000 < 3000 ? "player.exe" : "game.exe";
+            frame.Add(app, true);
+            frame.Add("wechat", true);
+            var audio = frame.Finish(ms);
+            if (ms % 1000 == 0)
+                clock.Observe(start.AddMilliseconds(ms), ms, rules.Apply(new("code.exe", 0, audio)));
+        }
+        Require(clock.Today.Background.SingleOrDefault() is { App: "game.exe", Audio: true, Duration: 25000 },
+            "同组进程每三秒接力播放半分钟只扣一次五秒确认期，排除应用无记录");
+        Require(frame.Finish(30250).Length == 0, "自定义组全部静音立即停止");
+        var separate = new AudioFrame(new AppRules(new(), []));
+        for (int ms = 0; ms < 12000; ms += 250)
+        {
+            separate.Add(ms % 6000 < 3000 ? "player.exe" : "game.exe", true);
+            if (separate.Finish(ms).Length != 0) throw new Exception("未分组的声音不能接力");
+        }
     }
 }

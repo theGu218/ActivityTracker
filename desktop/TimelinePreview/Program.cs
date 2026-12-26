@@ -70,6 +70,14 @@ static partial class Program
         Require(joined.Length == 2 && joined[0] == new TimeRun(100, 2000, 1700, 2),
             "紧邻时段合并显示，裁剪边界且不计空隙");
         Require(TimelineRuns.Visible(switches, 0, 1800, 400).Count() == 2, "放大后分开显示");
+        var visits = Enumerable.Range(0, 10).Select(i => new Bar(i * 240000, 20000)).ToArray();
+        var sparse = TimelineRuns.Visible(visits, 0, 9 * 3600000, 350).ToArray();
+        Require(sparse.Length == 10 && sparse.All(r => r.Used == 20000 && r.End - r.Start == r.Used),
+            "每四分钟打开二十秒，不能连成三十六分钟的色条");
+        Require(sparse[0].Opacity(90000) < .5 && sparse[0].Opacity(1000) == 1 &&
+            joined[0].Opacity(250) is > .5 and < 1, "零散访问较浅，连续使用保持实色");
+        Require(TimelineRuns.Visible([new(0, 1000), new(61000, 1000)], 0, 86400000, 200).Count() == 2,
+            "间隔满一分钟始终分开");
         for (int i = 0; i < 50; i++)
         {
             var d = DateOnly.FromDateTime(DateTime.Today).AddDays(-i); var s = Samples.Load(d, d);

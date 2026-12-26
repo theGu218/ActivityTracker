@@ -5,9 +5,14 @@ from pathlib import Path
 from zipfile import ZipFile
 
 from tools.package import bundle, notes
+from tracker import VERSION
 
 
 class PackageTests(unittest.TestCase):
+    def test_repository_release_notes_match_python_version(self):
+        log = (Path(__file__).resolve().parents[1] / "changelog.md").read_text(encoding="utf-8")
+        self.assertTrue(notes(log, VERSION, ""))
+
     def test_exact_section_and_tag(self):
         log = "## 1.2.0-alpha.2 · 试用\n\n重点\n\n## 1.2.0-alpha.1\n旧版"
         self.assertEqual(notes(log, "1.2.0-alpha.2", "v1.2.0-alpha.2"), "重点")

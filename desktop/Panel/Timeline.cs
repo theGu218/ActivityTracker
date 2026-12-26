@@ -20,7 +20,12 @@ internal partial class Board
         DateTimeOffset.FromUnixTimeMilliseconds(timestamp).ToLocalTime().ToString(seconds ? "HH:mm:ss" : "HH:mm");
 }
 
-internal readonly record struct TimeRun(long Start, long End, long Used, int Count);
+internal readonly record struct TimeRun(long Start, long End, long Used, int Count)
+{
+    // 最小宽度也会放大短暂访问，用明暗区分实际使用和为了可见而补出的宽度。
+    internal double Opacity(double msPerPixel) =>
+        .3 + .7 * Math.Min(1, Used / Math.Max(End - Start, 2 * msPerPixel));
+}
 
 internal static class TimelineRuns
 {
@@ -28,7 +33,7 @@ internal static class TimelineRuns
     internal static IEnumerable<TimeRun> Visible(Bar[] sorted, long left, long right, double width)
     {
         if (width <= 0 || right <= left) yield break;
-        double gap = (right - left) * 3.0 / width;
+        double gap = Math.Min(60000, (right - left) * 3.0 / width);
         TimeRun current = default;
         foreach (var bar in sorted)
         {

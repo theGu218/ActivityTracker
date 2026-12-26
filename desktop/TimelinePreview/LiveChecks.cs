@@ -42,16 +42,31 @@ static partial class Program
         var view = new Dashboard
         {
             ShowInTaskbar = false, ShowActivated = false, WindowStartupLocation = WindowStartupLocation.Manual,
-            Left = -31000, Top = -31000
+            Left = -31000, Top = -31000, Width = 900, Height = 610
         };
+        // CI 的虚拟桌面可能限制原生窗口尺寸。固定外窗，直接改变真实看板的可用区域。
+        var host = new Canvas();
+        view.Content = host;
+        host.Children.Add(view.Root);
+        void ResizeBoard(double width, double height)
+        {
+            view.Root.Width = width;
+            view.Root.Height = height;
+            view.Root.UpdateLayout();
+        }
         Button FirstRow() => (Button)((Border)view.Rows.Children[0]).Child;
         void Save(string file) => Capture(view.Root, output, file);
         try
         {
+            ResizeBoard(884, 570);
             view.Show();
             await Until(() => view.Rows.Children.Count > 5, "主窗口加载时间轴");
+            await Until(() => !view.SideScroll.IsVisible && view.Below.Child is StackPanel { Children.Count: 2 },
+                "窄屏启动时排行和分类在列表下方");
+            ResizeBoard(1304, 812);
+            await Until(() => view.SideScroll.IsVisible && view.Beside.Child is StackPanel { Children.Count: 2 },
+                "切到宽屏后排行和分类移至右侧");
             Save("today");
-            Require(view.Beside.Child is StackPanel { Children.Count: 2 }, "右侧含应用排行与分类图");
             var rank = Buttons(view.Beside).First();
             Click(rank);
             Require(view.Overlay.IsVisible, "排行进入应用明细");
@@ -59,9 +74,10 @@ static partial class Program
             var original = FirstRow();
             var stats = (StackPanel)((Border)view.Stats.Children[0]).Child;
             var number = (TextBlock)((Viewbox)stats.Children[1]).Child;
-            await Task.Delay(1450);
-            Require(counterReads == 1 && original == FirstRow() &&
-                number.Text == Overview.Duration(sample.Focus + 1000), "首秒更新顶部数字，列表未重绘");
+            int initialReads = counterReads;
+            await Until(() => counterReads > initialReads && number.Text == Overview.Duration(sample.Focus + counterReads * 1000),
+                "秒级读数更新顶部数字");
+            Require(original == FirstRow(), "秒级读数不重绘列表");
             Require(view.SettingsButton.IsEnabled && view.Tabs.Children.Count >= 3, "设置和布局入口");
             double y = view.Axis.TranslatePoint(new(), view.Root).Y;
             view.Scroll.ScrollToBottom();
@@ -97,7 +113,8 @@ static partial class Program
             Click(view.Toggle);
             await Until(() => view.Status.Text == "已暂停", "暂停");
             var pausedCard = view.Stats.Children[0];
-            await Task.Delay(1200);
+            int atPause = counterReads;
+            await Until(() => counterReads > atPause, "暂停状态仍然刷新");
             Require(view.Status.Text == "已暂停" && view.Stats.Children[0] == pausedCard, "暂停后数字保持不变");
             Click(view.Toggle);
             await Until(() => view.Status.Text == "正在记录", "继续记录");
@@ -137,9 +154,8 @@ static partial class Program
             Click(view.Theme);
             await Until(() => view.Theme.ToolTip.ToString()!.Contains("主题 · 深色"), "深色模式");
             Save("dark");
-            view.Width = view.MinWidth;
-            view.Height = view.MinHeight;
-            await Task.Delay(100);
+            ResizeBoard(884, 570);
+            await Until(() => !view.SideScroll.IsVisible && view.Below.Child != null, "窄窗口将排行和分类移至下方");
             Save("small");
             Click(FirstRow());
             Save("small-detail");
@@ -147,7 +163,6 @@ static partial class Program
             Save("small-expanded");
             Require(view.Details.Children.OfType<ScrollViewer>().Single().ActualHeight >= 110, "小窗口至少可见两条完整时段");
             Click((Button)view.Overlay.Children[0]);
-            Require(!view.SideScroll.IsVisible && view.Below.Child != null, "窄窗口将排行和分类移至下方");
             view.Scroll.ScrollToBottom();
             Save("below");
             view.Scroll.ScrollToTop();
@@ -159,8 +174,7 @@ static partial class Program
             }
             Save("zoom");
             Click(Buttons(view.Actions).Single(b => b.ToolTip as string == "显示全天范围"));
-            view.Width = 1320;
-            view.Height = 850;
+            ResizeBoard(1304, 812);
             await Until(() => view.SideScroll.IsVisible && view.Beside.Child != null, "宽窗口并排显示摘要");
             foreach (var style in new[] { 0, 1 })
             foreach (var mode in new[] { 1, 2 })
@@ -192,6 +206,20 @@ static partial class Program
                 finally { settings.Close(); }
             }
             VerifyLabels();
+            // 七次短访总计比唯一达标的应用更长，但不能改变排行榜的比例。
+            long at = new DateTimeOffset(DateTime.Today).ToUnixTimeMilliseconds();
+            sample = sample with
+            {
+                Focus = 175000, Awake = 460000, Background = [],
+                Spans = [.. Enumerable.Range(0, 7).Select(i => new FocusSpan("qq", at + i * 60000, 20000, true)),
+                    new("code.exe", at + 420000, 35000, true)]
+            };
+            options = options with { Layout = 0 };
+            Click(view.RefreshButton);
+            await Until(() => view.SideScroll.IsVisible && Buttons(view.Beside).Count() == 1, "只有达标应用上榜");
+            var line = (DockPanel)Buttons(view.Beside).Single().Content;
+            var track = (Grid)((StackPanel)line.Children[1]).Children[1];
+            Require(track.ColumnDefinitions[0].Width.Value == 1, "榜首应满格，排除未达标的短时应用");
         }
         finally
         {

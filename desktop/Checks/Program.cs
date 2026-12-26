@@ -92,6 +92,18 @@ Check(switcher.Today.Focus == 1500 && switcher.Today.Background.Count == 2 &&
       "前台挂机越过闲置阈值转入副账本，发声豁免回前台，锁屏后只计音频");
 
 var music = new Sample("code.exe", 0, ["cloudmusic.exe"], ["mumu"]);
+var restart = new FocusClock();
+restart.Observe(noon, 0, music);
+restart.Observe(noon.AddSeconds(1), 1000, music);
+restart.Observe(noon.AddSeconds(2), 2000, new("code.exe", 0));
+restart.Observe(noon.AddSeconds(3), 3000, music);
+restart.Observe(noon.AddSeconds(4), 4000, music);
+restart.Reset();
+restart.Observe(noon.AddSeconds(8), 8000, music);
+restart.Observe(noon.AddSeconds(9), 9000, music);
+Check(restart.Today.Background.Count == 6 &&
+    restart.Today.Background.Sum(s => s.Duration) == 8000,
+    "反复切换伴随、停止和恢复后不接续旧时段");
 using (var store = new History(path))
 {
     var timeline = new FocusClock(store.Read);

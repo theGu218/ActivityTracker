@@ -34,16 +34,45 @@ public sealed partial class History
     public DisplayOptions LoadDisplay()
     {
         using var cmd = Command("SELECT value FROM settings WHERE key='display'");
-        if (cmd.ExecuteScalar() is string text)
+        const string message = "无法确认统计或隐私设置，已停止读取。请保留原数据库并检查设置或备份。";
+        var raw = cmd.ExecuteScalar();
+        if (raw == null) return ApplyDefaults(new());
+        if (raw is not string text) throw new InvalidDataException(message);
+        try
         {
-            try
-            {
-                var saved = JsonSerializer.Deserialize<DisplayOptions>(text);
-                if (saved?.Valid() == true) return ApplyDefaults(saved);
-            }
-            catch (JsonException) { /* 异常配置回到默认布局，不影响计时 */ }
+            var saved = ReadPreferences(text);
+            if (saved?.Valid() != true) throw new InvalidDataException(message);
+            return ApplyDefaults(saved);
         }
-        return ApplyDefaults(new());
+        catch (JsonException ex) { throw new InvalidDataException(message, ex); }
+    }
+
+    // 只对已保存的外观字段容错。新提交仍严格校验，未知的排除规则不能退回空名单。
+    private static DisplayOptions? ReadPreferences(string text)
+    {
+        try
+        {
+            var options = JsonSerializer.Deserialize<DisplayOptions>(text);
+            if (options?.Valid() == true) return options;
+        }
+        catch (JsonException) { /* 尝试只修复类型不匹配的外观字段。 */ }
+        var fields = JsonSerializer.Deserialize<Dictionary<string, JsonElement>>(text);
+        if (fields == null) return null;
+        bool changed = false;
+        void CheckAppearance(string key, int max)
+        {
+            if (fields.TryGetValue(key, out var field) &&
+                (field.ValueKind != JsonValueKind.Number || !field.TryGetInt32(out int value) || value < 0 || value > max))
+            {
+                fields.Remove(key);
+                changed = true;
+            }
+        }
+        CheckAppearance(nameof(DisplayOptions.Style), 1);
+        CheckAppearance(nameof(DisplayOptions.Hue), 6);
+        CheckAppearance(nameof(DisplayOptions.Theme), 2);
+        CheckAppearance(nameof(DisplayOptions.Layout), 2);
+        return changed ? JsonSerializer.Deserialize<DisplayOptions>(JsonSerializer.Serialize(fields)) : null;
     }
 
     public string[] Catalog()

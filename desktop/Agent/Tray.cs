@@ -30,6 +30,7 @@ internal sealed class Tray : ApplicationContext
         allowed = history.LoadAllowlist();
         display = history.LoadDisplay();
         rules = new(display, allowed);
+        audio.Configure(rules);
         clock = new(history.Read);
         ConfigureTiming();
         Microsoft.Win32.SystemEvents.PowerModeChanged += PowerChanged;
@@ -159,8 +160,9 @@ internal sealed class Tray : ApplicationContext
             try
             {
                 var next = options.StandbyKeys == null ? allowed : Standby.Normalize(options.StandbyKeys);
-                bool changeRules = !next.SequenceEqual(allowed) || !display.Aliases.SequenceEqual(options.Aliases) ||
+                bool audioChanged = !display.Aliases.SequenceEqual(options.Aliases) ||
                     !display.Excluded.SequenceEqual(options.Excluded);
+                bool changeRules = !next.SequenceEqual(allowed) || audioChanged;
                 bool changed = changeRules || display.Interval != options.Interval || display.IdleMinutes != options.IdleMinutes ||
                     display.ExemptAudio != options.ExemptAudio;
                 if (changed) SampleNow();
@@ -168,6 +170,7 @@ internal sealed class Tray : ApplicationContext
                 allowed = next;
                 display = options with { StandbyKeys = null, Confirmation = null };
                 rules = new(display, allowed);
+                if (audioChanged) audio.Configure(rules);
                 if (changeRules)
                 {
                     clock.Reset();
@@ -176,6 +179,7 @@ internal sealed class Tray : ApplicationContext
                 if (changed) ConfigureTiming();
             }
             catch (SqliteException) { error = "无法保存设置，请重试。"; }
+            catch (InvalidDataException ex) { error = ex.Message; }
             catch (ArgumentException ex) { error = ex.Message; }
         }
         if (action == ActionId.SetAllowlist && names != null && !quitting)

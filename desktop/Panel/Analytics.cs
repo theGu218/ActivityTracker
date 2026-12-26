@@ -98,18 +98,16 @@ internal partial class Board
     private void DrawCategories()
     {
         T("专注分类", 660, 31, 17, Text, 650, CN);
-        var items = model.Categories.Take(4).ToList();
-        if (model.Categories.Length > 4)
-            items[3] = new("其余分类", model.Categories.Skip(3).Sum(c => c.Duration));
+        var items = model.ChartCategories;
         Arc(828, 153, 82, 0, 359.99, Soft, 23, false);
         double start = 0;
-        for (int i = 0; i < items.Count; i++)
+        for (int i = 0; i < items.Length; i++)
         {
             var item = items[i];
             double share = (double)item.Duration / model.Data.Focus;
             double angle = share * 360;
             string tip = $"{item.Name}   {Overview.Minutes(item.Duration)}   {share:P1}";
-            double gap = items.Count > 1 ? Math.Min(angle / 4, 1) : 0.005;
+            double gap = items.Length > 1 ? Math.Min(angle / 4, 1) : 0.005;
             Tip(Arc(828, 153, 82, start + gap, start + angle - gap, ColorFor(i), 23, false), tip);
             start += angle;
             double x = 663 + i % 2 * 175, y = 270 + i / 2 * 29;
@@ -121,6 +119,6 @@ internal partial class Board
             Right($"{share:P1}", x + 151, y, 14, Text, 600, Digit);
         }
         Mid(Overview.Minutes(model.Data.Focus), 828, 141, model.Focus.Length > 8 ? 12 : 14, Text, 650, Digit);
-        Mid(items.Count == 0 ? "暂无专注记录" : "专注时长", 828, 173, 13, Hint);
+        Mid(items.Length == 0 ? "暂无专注记录" : "专注时长", 828, 173, 13, Hint);
     }
 }

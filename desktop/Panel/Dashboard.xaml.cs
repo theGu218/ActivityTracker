@@ -48,6 +48,7 @@ public partial class Dashboard : Window
             timer.Start();
             await Refresh();
             if (!IsLoaded) return;
+            CheckStartup();
             subscription = ThreadPool.RegisterWaitForSingleObject(signal, (_, _) =>
             {
                 Dispatcher.InvokeAsync(() =>
@@ -317,6 +318,18 @@ public partial class Dashboard : Window
     }
 
     private void OnSettings(object sender, RoutedEventArgs args) => OpenSettings();
+    private void CheckStartup()
+    {
+        try
+        {
+            RepairStartup.Visibility = new StartupLink().Read().Stale ? Visibility.Visible : Visibility.Collapsed;
+        }
+        catch (Exception)
+        {
+            // 无法读取或同名的第三方快捷方式交给设置页处理，不影响看板。
+            RepairStartup.Visibility = Visibility.Collapsed;
+        }
+    }
     private bool editing;
 
     private async void OpenSettings(int page = 0, int filter = 0, string? key = null)
@@ -331,6 +344,7 @@ public partial class Dashboard : Window
             if (!IsLoaded) return;
             if (snapshot.SettingsError != null) { MessageBox.Show(this, snapshot.SettingsError, Title); return; }
             new Settings(snapshot, page, filter, key) { Owner = this }.ShowDialog();
+            CheckStartup();
         }
         catch (Exception ex) when (ex is IOException or TimeoutException or OperationCanceledException
             or UnauthorizedAccessException or System.Text.Json.JsonException)

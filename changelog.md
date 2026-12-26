@@ -1,4 +1,4 @@
-# ActivityTracker 更新日志
+# ActivityTracker Python 版更新日志
 
 ## 1.0.0-alpha.2 · 统计可靠性与自动构建
 

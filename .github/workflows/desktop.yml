@@ -30,6 +30,13 @@ jobs:
           ./desktop/build.ps1
       - name: 验证专注统计、重启恢复、托盘和窗口生命周期
         run: dotnet run --project desktop/Checks -c Release -- dist/desktop-preview/ActivityTracker.exe --ui
+      - name: 用模拟数据验证时间轴、排行、风格和宽窄窗口
+        run: |
+          dotnet run --project desktop/TimelinePreview -c Release -- --verify
+          if ($LASTEXITCODE -ne 0) {
+            Get-ChildItem desktop/TimelinePreview/bin/Release -Recurse -Filter result.txt | ForEach-Object { Get-Content -LiteralPath $_.FullName }
+            exit 1
+          }
       - name: 压缩试用目录并生成校验值
         run: |
           $zip = "dist/ActivityTracker-desktop-${{ github.sha }}-win-x64.zip"

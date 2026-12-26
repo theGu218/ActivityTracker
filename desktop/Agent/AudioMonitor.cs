@@ -10,7 +10,15 @@ public sealed class AudioMonitor : IDisposable
     [DllImport("ole32")] private static extern void CoUninitialize();
 
     public record Reading(long Time, string[] Apps, string State);
-    private volatile Reading latest = new(Environment.TickCount64, [], "初始化中");
+    private sealed class Detector(AppRules rules)
+    {
+        internal readonly AudioFrame Frame = new(rules);
+        internal volatile Reading Latest = new(Environment.TickCount64, [], "初始化中");
+    }
+    private volatile Detector detector = new(new AppRules(new(), []));
+
+    // 旧采样即使稍后才返回，也只能更新旧实例，不会把声音归给新组。
+    internal void Configure(AppRules rules) => detector = new(rules);
     private readonly ManualResetEvent stop = new(false);
     private readonly Thread thread;
 
@@ -22,7 +30,7 @@ public sealed class AudioMonitor : IDisposable
 
     public Reading Read()
     {
-        var value = latest;
+        var value = detector.Latest;
         long now = Environment.TickCount64;
         return now - value.Time < 5000 ? value : new(now, [], "检测中断");
     }
@@ -36,22 +44,21 @@ public sealed class AudioMonitor : IDisposable
                 Marshal.ThrowExceptionForHR(CoInitializeEx(0, 0));
                 try
                 {
-                    var gate = new AudioGate();
                     using var devices = new MMDeviceEnumerator();
-                    while (!stop.WaitOne(0)) Poll(devices, gate);
+                    while (!stop.WaitOne(0)) Poll(devices);
                 }
                 finally { CoUninitialize(); }
             }
             catch (Exception)
             {
                 // COM 或设备初始化失败时不沿用旧结果，主采集线程仍可工作。
-                latest = new(Environment.TickCount64, [], "重试中");
+                detector.Latest = new(Environment.TickCount64, [], "重试中");
                 if (stop.WaitOne(4000)) break;
             }
         }
     }
 
-    private void Poll(MMDeviceEnumerator devices, AudioGate gate)
+    private void Poll(MMDeviceEnumerator devices)
     {
         using var outputs = devices.EnumerateAudioEndPoints(DataFlow.Render, DeviceState.Active);
         var owned = new Stack<IDisposable>();
@@ -88,7 +95,7 @@ public sealed class AudioMonitor : IDisposable
             // 每两秒重新发现输出设备和会话，期间只读状态、电平与静音标志。
             for (int i = 0; i < 8; i++)
             {
-                HashSet<string> audible = [], loud = [];
+                var current = detector;
                 foreach (var (app, output, session) in meters)
                 {
                     try
@@ -97,13 +104,12 @@ public sealed class AudioMonitor : IDisposable
                             session.State != AudioSessionState.AudioSessionStateActive ||
                             session.SimpleAudioVolume.Mute || session.SimpleAudioVolume.Volume <= 0) continue;
                         float peak = session.AudioMeterInformation.MasterPeakValue;
-                        audible.Add(app);
-                        if (peak > .001f) loud.Add(app);
+                        current.Frame.Add(app, peak > .001f);
                     }
                     catch (Exception) { partial = true; }
                 }
                 long now = Environment.TickCount64;
-                latest = new(now, gate.Update(now, loud, audible),
+                current.Latest = new(now, current.Frame.Finish(now),
                     partial ? "部分不可用" : count == 0 ? "无输出设备" : "正常");
                 if (stop.WaitOne(250)) return;
             }
