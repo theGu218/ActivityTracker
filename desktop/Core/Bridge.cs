@@ -42,12 +42,14 @@ public record DisplayOptions
     // 仅在设置提交时随同发送，仍使用原 standby 项保存。
     public string[]? StandbyKeys { get; init; }
     public int CloseMode { get; init; }
+    [System.Text.Json.Serialization.JsonInclude]
+    internal int Style { get; init; } // 旧偏好缺省为暖纸
     public int Hue { get; init; }
     public int Theme { get; init; }
     public Dictionary<string, AppLabel> Labels { get; init; } = [];
 
     public bool Valid() => KeepDays is 0 or 30 or 90 or 365 && IdleChoices.Contains(IdleMinutes) && Interval is >= 1 and <= 5 &&
-        CloseMode is >= 0 and <= 2 && Hue is >= 0 and <= 6 && Layout is >= 0 and <= 2 && Theme is >= 0 and <= 2 &&
+        CloseMode is >= 0 and <= 2 && Style is 0 or 1 && Hue is >= 0 and <= 6 && Layout is >= 0 and <= 2 && Theme is >= 0 and <= 2 &&
         Aliases is { Count: <= 256 } && Aliases.All(x => AppRules.IsKey(x.Key) &&
             AppRules.IsKey(x.Value) && !Aliases.ContainsKey(x.Value)) &&
         Excluded is { Length: <= 256 } && Excluded.All(x => AppRules.IsKey(x) && !Aliases.ContainsKey(x)) &&

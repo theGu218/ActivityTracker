@@ -17,7 +17,7 @@ public partial class Dashboard : Window
     private int failures, period, quickReads;
     private Period? custom;
     private DateOnly? anchor;
-    private (int, bool, int)? navigation;
+    private (int, bool, int, int)? navigation;
     private bool dark, briefExpanded;
 
     private void ToggleBrief()
@@ -259,7 +259,7 @@ public partial class Dashboard : Window
         var display = snapshot.Display;
         int layout = Math.Min(display.Layout, LayoutNames.Length - 1);
         dark = display.Theme == 2 || (display.Theme == 0 && SystemDark());
-        if (navigation != (layout, dark, display.Hue)) Palette(layout, dark, display.Hue);
+        if (navigation != (layout, dark, display.Hue, display.Style)) Palette(layout, dark, display.Hue);
         quickReads = 0;
         timer.Interval = TimeSpan.FromSeconds(next.Single && next.Range.Last == Now ? (layout == 0 ? 1 : 3) : 15);
         SettingsButton.IsEnabled = Toggle.IsEnabled = Theme.IsEnabled = true;
@@ -344,16 +344,20 @@ public partial class Dashboard : Window
 
     private void Palette(int layout, bool night, int hue = 0)
     {
-        navigation = (layout, night, hue);
+        navigation = (layout, night, hue, model?.Data.Display.Style ?? 0);
         Resources["Ink"] = B(Ink);
         Resources["Muted"] = B(Muted);
         Resources["Paper"] = B(Paper);
         Resources["Soft"] = B(Soft);
         Resources["Rule"] = B(Rule);
-        Resources["Back"] = B(night ? "#101A29" : "#F4F7FB");
-        Resources["Subtle"] = B(night ? "#1F2D41" : "#F8FAFD");
-        Resources["Hover"] = B(night ? "#15D5E8FF" : "#0D25456B");
-        Resources["Active"] = B(Settings.ColorFor(hue, false));
+        Resources["Back"] = B(look.Bg);
+        Resources["Subtle"] = B(look.Bg);
+        Resources["Hover"] = B(look.Hover);
+        Resources["Active"] = B(Strong);
+        Resources["OnAccent"] = B(look.OnAccent);
+        Resources["Error"] = B(look.Error);
+        Resources["Radius"] = new CornerRadius(look.Radius);
+        Resources["ControlRadius"] = new CornerRadius(look.Control);
         Tabs.Children.Clear();
         for (int i = 0; i < LayoutNames.Length; i++)
         {

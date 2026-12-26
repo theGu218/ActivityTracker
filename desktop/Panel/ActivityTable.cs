@@ -22,12 +22,15 @@ public partial class Dashboard
     long start, span;
     const int Cells = 60, Ticks = 6;
     bool Time => report.Single && !ranked;
-    string Ink => dark ? "#ECF1FA" : "#17273B";
-    string Muted => dark ? "#A5B4C8" : "#586C84";
-    string Accent => Settings.ColorFor(model?.Data.Display.Hue ?? 0, dark);
-    string Rule => dark ? "#2D3C51" : "#E6ECF2";
-    string Paper => dark ? "#192435" : "#FFFFFF";
-    string Soft => dark ? "#243349" : "#EDF2F7";
+    Look look => Look.For(model?.Data.Display.Style ?? 0, dark);
+    int hue => model?.Data.Display.Hue ?? 0;
+    string Ink => look.Ink;
+    string Muted => look.Muted;
+    string Accent => look.Accents[hue];
+    string Strong => look.StrongColors[hue];
+    string Rule => look.Line;
+    string Paper => look.Card;
+    string Soft => look.Chip;
     static SolidColorBrush B(string color)
     {
         var brush = new SolidColorBrush((Color)ColorConverter.ConvertFromString(color)); brush.Freeze(); return brush;

@@ -14,7 +14,7 @@ partial class Settings
     ScrollViewer scroll = new();
     string[] pages = ["常规", "个性化", "统计设置", "应用管理", "数据与隐私", "关于"];
     string[] glyphs = ["\uE713", "\uE790", "\uE9D2", "\uECAA", "\uE72E", "\uE946"];
-    string[] terms = ["启动 登录 开机 自启 静默 托盘 关闭 退出","外观 布局 看板 深色 浅色 主题 颜色 强调色",
+    string[] terms = ["启动 登录 开机 自启 静默 托盘 关闭 退出","外观 风格 暖纸 墨夜 布局 看板 深色 浅色 主题 颜色 强调色",
         "闲置 键鼠 音频 发声 豁免 阈值 采集 间隔 AFK 专注","分类 名称 排除 模拟器 进程 挂机 名单 合并 微信 音乐",
         "本机 保存 存储 目录 路径 保留 备份 导出 数据库","版本 更新 GitHub 项目 许可"];
     TextBox search = null!;
@@ -34,6 +34,7 @@ partial class Settings
         LoadLogin();
         layout = snapshot.Display.Layout;
         theme = snapshot.Display.Theme;
+        visualStyle = snapshot.Display.Style;
         hue = snapshot.Display.Hue;
         Closing += (_, e) => { if (saving) e.Cancel = true; };
         Width = Math.Min(1180, SystemParameters.WorkArea.Width - 40); Height = Math.Min(806, SystemParameters.WorkArea.Height - 40);
@@ -63,7 +64,7 @@ partial class Settings
         Dismiss();
         var pos = resetScroll ? 0 : scroll.VerticalOffset;
         dark = theme == 0 ? Dashboard.SystemDark() : theme == 2;
-        Resources["Focus"] = B(accent); root.Background = B(Bg);
+        Resources["Focus"] = B(accent); Resources["Hover"] = B(palette.Hover); root.Background = B(Bg);
         root.Children.Clear();
         var logo = Pad(Icon("\uE823", 23, onAccent), accent, 11, new Thickness(8));
         var word = T("ActivityTracker", 19, Ink, 650); word.FontFamily = new("Segoe UI Variable Display, Segoe UI");
@@ -117,6 +118,7 @@ partial class Settings
         KeepDays = Keep[retention],
         Layout = layout,
         Theme = theme,
+        Style = visualStyle,
         Hue = hue,
         CloseMode = closing,
         IdleMinutes = minutes[limit],

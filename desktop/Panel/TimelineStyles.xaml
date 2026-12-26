@@ -10,8 +10,8 @@
     <Setter.Value>
      <ControlTemplate TargetType="Button">
       <Grid>
-       <Border Background="{TemplateBinding Background}" CornerRadius="7"/>
-       <Border x:Name="hot" Background="Transparent" CornerRadius="7"/>
+       <Border Background="{TemplateBinding Background}" CornerRadius="{DynamicResource ControlRadius}"/>
+       <Border x:Name="hot" Background="Transparent" CornerRadius="{DynamicResource ControlRadius}"/>
        <ContentPresenter Margin="{TemplateBinding Padding}" HorizontalAlignment="{TemplateBinding HorizontalContentAlignment}" VerticalAlignment="Center"/>
       </Grid>
       <ControlTemplate.Triggers>
@@ -46,7 +46,7 @@
    </Setter>
   </Style>
   <Style TargetType="Border" x:Key="Card">
-   <Setter Property="CornerRadius" Value="15"/>
+   <Setter Property="CornerRadius" Value="{DynamicResource Radius}"/>
    <Setter Property="Background" Value="{DynamicResource Paper}"/>
    <Setter Property="BorderBrush" Value="{DynamicResource Rule}"/>
    <Setter Property="BorderThickness" Value="1"/>

@@ -30,7 +30,7 @@ partial class Settings
         for (int i = 0; i < 8; i++)
         {
             band.ColumnDefinitions.Add(new());
-            var cell = Pad(new Grid(), i < focus ? accent : dark ? "#465569" : "#DDE5ED", 4);
+            var cell = Pad(new Grid(), i < focus ? accent : palette.Track, 4);
             cell.Height = 26; cell.Margin = M(1, 0, 1, 0);
             cell.ToolTip = $"14:0{i} – 14:0{i + 1}    " + (i < focus ? "专注" : "闲置");
             Grid.SetColumn(cell, i); band.Children.Add(cell);
@@ -43,7 +43,7 @@ partial class Settings
             time.HorizontalAlignment = i == 0 ? H.Left : i == 8 ? H.Right : H.Center; Grid.SetColumn(time, i); markers.Children.Add(time);
         }
         var totals = Line(Pad(new Grid(), accent, 3, new Thickness(5)), Place(T($"专注  {focus} 分钟", 14, Ink, 550), M(8, 0, 28)),
-            Pad(new Grid(), dark ? "#465569" : "#DDE5ED", 3, new Thickness(5)), Place(T($"闲置  {elapsed - focus} 分钟", 14, Ink, 550), M(8)));
+            Pad(new Grid(), palette.Track, 3, new Thickness(5)), Place(T($"闲置  {elapsed - focus} 分钟", 14, Ink, 550), M(8)));
         var demo = Pad(Stack(intro, Place(markers, M(0, 23, 0, 7)), band, Place(totals, M(0, 17)),
             Place(T(explanation, 13, Hint), M(0, 10))), Paper, 10, new Thickness(22, 19, 22, 20), Edge);
         return Stack(Header("专注判定"), Group(

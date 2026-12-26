@@ -22,7 +22,7 @@ internal partial class Board
             string label = timed ? Clock(first + (last - first) * i / 48, last - first < 600000) : $"{i / 12 * 25}%";
             Mid(label, p.X, p.Y, 14, Hint, 500, Digit);
         }
-        Arc(x, y, radius, 225, 495, night ? "#374659" : "#E4EAF0", 22, false);
+        Arc(x, y, radius, 225, 495, Soft, 22, false);
         double cursor = 225;
         foreach (var row in model.ClockRows)
         {

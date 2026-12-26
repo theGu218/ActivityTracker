@@ -84,7 +84,7 @@ internal partial class Board
             var end = day.AddDays(Math.Min(size - 1, last.DayNumber - day.DayNumber));
             double x = 66 + step * (i + 0.5);
             double h = totals[i] / unit / scale * 48;
-            string color = i == count - 1 ? Accent : night ? "#686CA8" : "#BCBEF5";
+            string color = i == count - 1 ? Accent : "#88" + Accent[1..];
             if (h > 0) Box(x - 17, 276 - Math.Max(2, h), 34, Math.Max(2, h), color, 5);
             else Mid(recorded[i] ? "0" : "—", x, 263, 12, Hint);
             Mid(day.ToString(size > 60 ? "yy.MM" : "M/d"), x, 301, 13, i == count - 1 ? Accent : Hint);

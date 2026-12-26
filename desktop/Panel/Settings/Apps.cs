@@ -89,7 +89,7 @@ partial class Settings
         processes.AcceptsReturn = true; processes.Height = 64; processes.VerticalScrollBarVisibility = ScrollBarVisibility.Auto;
         FrameworkElement L(string label, TextBox f) => Stack(T(label, 14, Ink, 500),
             Place(Pad(f, Paper, 6, M(7, 1, 7, 1), Edge), M(0, 6, 0, 15)));
-        var error = T("", 13, dark ? "#FFAEAE" : "#B02138"); error.TextWrapping = TextWrapping.Wrap;
+        var error = T("", 13, palette.Error); error.TextWrapping = TextWrapping.Wrap;
         int policy = a.Rule; var options = Line();
         var why = T("", 13, Hint); why.TextWrapping = TextWrapping.Wrap;
         void Paint()

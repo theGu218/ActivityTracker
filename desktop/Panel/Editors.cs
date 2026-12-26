@@ -83,13 +83,13 @@ internal static class Editors
             input.Padding = new Thickness(7);
             body.Children.Add(input);
         }
-        var error = new TextBlock { Foreground = Brushes.IndianRed, TextWrapping = TextWrapping.Wrap,
+        var error = new TextBlock { Foreground = (Brush)owner.Resources["Error"], TextWrapping = TextWrapping.Wrap,
             Margin = new Thickness(0, 9, 0, 9) };
         body.Children.Add(error);
         var actions = new StackPanel { Orientation = Orientation.Horizontal, HorizontalAlignment = HorizontalAlignment.Right };
         var cancel = new Button { Content = "取消", IsCancel = true, Width = 84, Height = 34 };
         var confirm = new Button { Content = "确定", IsDefault = true, Width = 84, Height = 34,
-            Margin = new Thickness(10, 0, 0, 0), Background = (Brush)owner.Resources["Active"], Foreground = Brushes.White };
+            Margin = new Thickness(10, 0, 0, 0), Background = (Brush)owner.Resources["Active"], Foreground = (Brush)owner.Resources["OnAccent"] };
         confirm.Click += (_, _) =>
         {
             if (save() is { } message) error.Text = message;
