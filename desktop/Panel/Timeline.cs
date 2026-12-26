@@ -20,27 +20,28 @@ internal partial class Board
         DateTimeOffset.FromUnixTimeMilliseconds(timestamp).ToLocalTime().ToString(seconds ? "HH:mm:ss" : "HH:mm");
 }
 
-record Cell(long At, long Until, long Used, Bar[] Parts);
-static class Density
+internal readonly record struct TimeRun(long Start, long End, long Used, int Count);
+
+internal static class TimelineRuns
 {
-    // 按显示宽度划分时间格，跨格的部分分别相交，保留原始记录供明细使用。
-    public static IEnumerable<Cell> Cells(Bar[] bars, long left, long right, int count)
+    // 同一行时段按起点排列。只在屏幕上合并过窄的空隙，Used 不包含空隙。
+    internal static IEnumerable<TimeRun> Visible(Bar[] sorted, long left, long right, double width)
     {
-        var parts = new List<Bar>?[count];
-        long span = right - left;
-        long Edge(int i) => left + span * i / count;
-        foreach (var b in bars)
+        if (width <= 0 || right <= left) yield break;
+        double gap = (right - left) * 3.0 / width;
+        TimeRun current = default;
+        foreach (var bar in sorted)
         {
-            long a = Math.Max(b.Start, left), z = Math.Min(b.Start + b.Duration, right);
-            if (a >= z) continue;
-            for (int i = (int)(((a - left + 1) * count - 1) / span); i < count && Edge(i) < z; i++)
-                (parts[i] ??= []).Add(b);
+            long start = Math.Max(left, bar.Start), end = Math.Min(right, bar.Start + bar.Duration);
+            if (end <= start) continue;
+            if (current.Count > 0 && start - current.End < gap)
+                current = new(current.Start, Math.Max(current.End, end), current.Used + end - start, current.Count + 1);
+            else
+            {
+                if (current.Count > 0) yield return current;
+                current = new(start, end, end - start, 1);
+            }
         }
-        for (int i = 0; i < count; i++)
-        {
-            if (parts[i] is not { } p) continue;
-            var a = Edge(i); var z = Edge(i + 1);
-            yield return new(a, z, p.Sum(b => Math.Min(z, b.Start + b.Duration) - Math.Max(a, b.Start)), p.ToArray());
-        }
+        if (current.Count > 0) yield return current;
     }
 }

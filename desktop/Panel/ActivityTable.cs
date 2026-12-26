@@ -11,8 +11,6 @@ namespace ActivityTracker;
 
 public partial class Dashboard
 {
-    static readonly string[] Colors = ["#188C80", "#527BE5", "#9864D9", "#E19A33", "#DD6D6F", "#5188AB", "#4CA498", "#AA66A4", "#6172BA", "#867660"];
-    static readonly string[] Pastel = ["#4FD1BF", "#88AAFF", "#BD93FF", "#F3BC6F", "#F59398", "#79B6DB", "#72C5B1", "#D995DB", "#A0ACFF", "#DED091"];
     static readonly FontFamily Symbols = new("Segoe Fluent Icons, Segoe MDL2 Assets");
     int zoom, offset;
     bool ranked;
@@ -20,7 +18,7 @@ public partial class Dashboard
     DateOnly first => report.Range.First;
     DateOnly last => report.Range.Last;
     long start, span;
-    const int Cells = 60, Ticks = 6;
+    const double NameWidth = 145;
     bool Time => report.Single && !ranked;
     Look look => Look.For(model?.Data.Display.Style ?? 0, dark);
     int hue => model?.Data.Display.Hue ?? 0;
@@ -83,8 +81,8 @@ public partial class Dashboard
         for (int i = 0; i < names.Length; i++)
         {
             var k = i;
-            var b = Btn(T(names[i], 13, i == choice ? Accent : Muted, i == choice ? 650 : 500), names[i], () => set(k));
-            b.Padding = new Thickness(15, 5, 15, 6);
+            var b = Btn(T(names[i], 13, i == choice ? Strong : Muted, i == choice ? 650 : 500), names[i], () => set(k));
+            b.Padding = new Thickness(10, 4, 10, 5);
             if (i == choice) b.Background = B(Paper);
             host.Children.Add(b);
         }
@@ -179,10 +177,10 @@ public partial class Dashboard
     }
     void AlignHeader()
     {
-        if (Axis.Children.Count == 1 && Rows.ActualWidth > 34 && Axis.Children[0] is Grid g)
+        if (Axis.Children.Count == 1 && Rows.ActualWidth > 24 && Axis.Children[0] is Grid g)
         {
             g.HorizontalAlignment = HorizontalAlignment.Left;
-            g.Width = Rows.ActualWidth - 34;
+            g.Width = Rows.ActualWidth - 24;
         }
     }
     void Dismiss(object sender, RoutedEventArgs e) => Overlay.Visibility = Visibility.Collapsed;
@@ -217,30 +215,44 @@ public partial class Dashboard
             }
         }
         else Right(Actions, T("按使用时长排序", 13, Muted));
-        var axis = Columns(); axis.Margin = new(22, 0, 12, 0);
+        var axis = Columns(); axis.Margin = new(16, 0, 8, 0);
         axis.Children.Add(T($"前台应用   {report.Rows.Length}", 13, Muted, 600));
         var labels = new Canvas { ClipToBounds = false };
         if (Time)
         {
-            int n = Ticks;
-            for (int i = 0; i <= n; i++)
+            labels.SizeChanged += (_, _) =>
             {
-                string label = Clock(start + span * i / n, zoom > 0);
-                if (i == n && label is "00:00" or "00:00:00") label = zoom > 0 ? "24:00:00" : "24:00";
-                var text = T(label, 12, Muted, 500);
-                var pos = i;
-                void Align() { Canvas.SetLeft(text, labels.ActualWidth * pos / n - text.ActualWidth / 2); Canvas.SetTop(text, (labels.ActualHeight - text.ActualHeight) / 2); }
-                labels.Children.Add(text); labels.SizeChanged += (_, _) => Align(); text.SizeChanged += (_, _) => Align();
-            }
+                labels.Children.Clear();
+                double width = labels.ActualWidth;
+                if (width < 40) return;
+                bool precise = span < 3600000 && span % 60000 != 0;
+                int count = Math.Clamp((int)(width / (precise ? 76 : 56)), 1, 4);
+                long minutes = span / 60000;
+                if (minutes >= 60 && minutes % 60 == 0)
+                    while (count > 2 && minutes / 60 % count != 0) count--;
+                for (int i = 0; i <= count; i++)
+                {
+                    long at = start + span * i / count;
+                    string label = Clock(at, precise);
+                    if (i == count && label is "00:00" or "00:00:00") label = precise ? "24:00:00" : "24:00";
+                    var text = T(label, 12, Muted, 500);
+                    text.FontFamily = new(look.Digits);
+                    text.Measure(new Size(100, 32));
+                    double x = width * i / count - text.DesiredSize.Width / 2;
+                    Canvas.SetLeft(text, Math.Clamp(x, 0, Math.Max(0, width - text.DesiredSize.Width)));
+                    Canvas.SetTop(text, (labels.ActualHeight - text.DesiredSize.Height) / 2);
+                    labels.Children.Add(text);
+                }
+            };
             At(axis, labels, 1);
         }
         else At(axis, T("组内时长对比", 12, Muted), 1);
         var duration = T("总时长 ↓", 13, Muted, 600); duration.HorizontalAlignment = H.Right;
         At(axis, duration, 2); Axis.Children.Add(axis); AlignHeader();
-        for (int i = 0; i < report.SummaryRows.Length; i++) AddRow(report.SummaryRows[i], i);
+        for (int i = 0; i < report.SummaryRows.Length; i++) AddRow(report.SummaryRows[i]);
         if (briefExpanded)
             for (int i = 0; i < report.Brief.Length; i++)
-                AddRow(report.Brief[i], report.SummaryRows.Length + i, true);
+                AddRow(report.Brief[i], true);
         if (report.Rows.Length == 0)
             Rows.Children.Add(Wrap(T(report.HiddenFocus > 0 ? "前台应用已隐藏，用时已计入上方总计" : "没有前台使用记录", 14, Muted), Paper, 0, new(22, 18, 0, 18)));
         if (report.Companions.Length > 0) Rows.Children.Add(new Border
@@ -249,28 +261,16 @@ public partial class Dashboard
             Padding = new(22, 10, 0, 10),
             Child = T("后台伴随    ·    单独计时，不计入前台使用", 13, Muted, 600)
         });
-        foreach (var r in report.Companions) AddRow(r, r.Audio == true ? 1 : 2);
+        foreach (var r in report.Companions) AddRow(r);
         Key.Children.Add(T(!report.Single ? "点击应用，选择日期查看每小时用时" : "点击应用查看每小时用时", 12, Muted));
-        if (Time)
-        {
-            double step = span / (Cells * 1000.0);
-            string unit = step % 60 == 0 ? $"{step / 60} 分钟" : $"{step:0.##} 秒";
-            var k = Line(T("每格 " + unit, 12, Muted), Space(16), T("少", 12, Muted));
-            for (int i = 1; i <= 5; i++)
-            {
-                var chip = Wrap(Space(14), Accent, 3, new(0)); chip.Height = 12; chip.Opacity = i * .2;
-                chip.Margin = new(3, 0, 0, 0); k.Children.Add(chip);
-            }
-            k.Children.Add(Space(4)); k.Children.Add(T("多", 12, Muted)); Right(Key, k);
-        }
-        else Right(Key, T("同组用时最长的应用为满格", 12, Muted));
+        Right(Key, T(Time ? "悬停查看时段" : "同组用时最长的应用为满格", 12, Muted));
     }
     static Grid Columns()
     {
         var g = new Grid();
-        g.ColumnDefinitions.Add(new() { Width = new GridLength(208) });
+        g.ColumnDefinitions.Add(new() { Width = new GridLength(NameWidth) });
         g.ColumnDefinitions.Add(new() { Width = new GridLength(1, GridUnitType.Star) });
-        g.ColumnDefinitions.Add(new() { Width = new GridLength(152) });
+        g.ColumnDefinitions.Add(new() { Width = new GridLength(111) });
         return g;
     }
     static void At(Grid g, UIElement e, int col) { Grid.SetColumn(e, col); g.Children.Add(e); }
