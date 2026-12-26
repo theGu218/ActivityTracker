@@ -208,6 +208,8 @@ internal sealed class Tray : ApplicationContext
         toggle.Text = paused ? "继续记录" : "暂停记录";
         var day = clock.Today;
         int window = panel is { HasExited: false } ? panel.Id : 0;
+        if (action == Bridge.ReadCounters)
+            return new Snapshot(Environment.ProcessId, window, paused, saveFailed, day.Awake, day.Focus, []);
         var snapshot = new Snapshot(Environment.ProcessId, window, paused, saveFailed, day.Awake, day.Focus,
             range == null ? day.Spans.ToArray() : [])
         {

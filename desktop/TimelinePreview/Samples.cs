@@ -3,11 +3,11 @@ namespace ActivityTracker;
 // 一天内只有一个前台应用。用长时段、密集切换和长空档覆盖三种常见情况。
 static class Samples
 {
-    static readonly string[] Keys = ["code.exe","msedge.exe","notepad.exe","wechat","explorer.exe",
+    static readonly string[] Keys = ["code.exe","msedge.exe","notepad.exe","wechat","winword.exe",
         "slides.exe","mail.exe","terminal.exe","photos.exe","calc.exe","cloudmusic.exe","mumu"];
     static readonly AppLabel[] Labels = [
         new("Visual Studio Code","开发"), new("Microsoft Edge","浏览器"),new("记事本","办公"),
-        new("微信","社交"),new("文件资源管理器","系统"),new("演示文稿","办公"),new("邮件","办公"),
+        new("微信","社交"),new("Word","办公"),new("演示文稿","办公"),new("邮件","办公"),
         new("终端","开发"),new("照片","图像"),new("计算器","工具"),new("网易云音乐","娱乐"),new("MuMu 模拟器","游戏")];
     public static Overview Load(DateOnly first, DateOnly last)
     {
@@ -32,6 +32,8 @@ static class Samples
                     if (n % 3 == 0) Use(rand.Next(3, 10), rand.Next(6, 32));
                 }
             }
+            spans.Add(new("quick.exe", at - 24000, 12000, true));
+            spans.Add(new("peek.exe", at - 11000, 8000, true));
             Use(4, 93); Use(6, 446); Use(1, 842); Switch(18, 0, 1); Use(0, rand.Next(1150, 2000));
             at += 540000; Use(3, 397); Use(1, 1154); Use(2, 847); Switch(9, 2, 3);
             Use(5, 1113); Use(4, 321); Use(1, 623); Use(8, 248); Use(6, 203);

@@ -9,16 +9,33 @@ namespace ActivityTracker;
 
 public partial class Dashboard
 {
-    void AddRow(Row row, int index)
+    void AddRow(Row row, int index, bool nested = false)
     {
-        var color = (dark ? Pastel : Colors)[index % Colors.Length];
+        bool groupRow = row.Key.Length == 0;
+        var color = groupRow ? Muted : (dark ? Pastel : Colors)[index % Colors.Length];
         var line = Columns(); line.Height = 53;
-        var title = T(row.App, 14, Ink, 550); title.MaxWidth = row.Audio.HasValue ? 107 : 143;
-        title.ToolTip = row.App;
-        var name = Line(AppBadges.Logo(row.Key), Space(12), title);
+        var title = T(groupRow ? $"{row.App}  ·  {report.Brief.Length}" : row.App,
+            nested ? 13 : 14, nested ? Muted : Ink, 550);
+        title.MaxWidth = row.Audio.HasValue ? 107 : nested ? 123 : 143;
+        title.ToolTip = groupRow ? "单次不足 30 秒且当天累计不足 3 分钟" : row.App;
+        var name = Line();
+        if (nested) name.Children.Add(Space(20));
+        if (groupRow)
+        {
+            var arrow = T(briefExpanded ? "\uE70E" : "\uE70D", 14, Muted);
+            arrow.FontFamily = Symbols;
+            arrow.HorizontalAlignment = H.Center;
+            var icon = Wrap(arrow, Soft, 7, new(0));
+            icon.Width = icon.Height = 27;
+            name.Children.Add(icon);
+        }
+        else name.Children.Add(AppBadges.Logo(row.Key));
+        name.Children.Add(Space(12));
+        name.Children.Add(title);
         if (row.Audio != null) name.Children.Add(T(row.Audio.Value ? "  音频" : "  挂机", 12, Muted));
         line.Children.Add(name);
-        var total = T(Overview.Duration(row.Duration), 15, Ink, 600); total.HorizontalAlignment = H.Right;
+        var total = T(Overview.Minutes(row.Duration), 14, Ink, 600);
+        total.HorizontalAlignment = H.Right;
         At(line, total, 2);
         if (Time)
         {
@@ -41,7 +58,8 @@ public partial class Dashboard
                 double ratio = (double)c.Used / (c.Until - c.At);
                 var fill = B(color).Clone(); fill.Opacity = Math.Clamp(.22 + .78 * ratio, 0, 1);
                 var block = new Border { Background = fill, Margin = new(.5, 0, .5, 0), CornerRadius = new(2) };
-                block.ToolTip = $"{row.App}    {Clock(c.At, true)} – {Clock(c.Until, true)}\n使用 {Overview.Duration(c.Used)}  ·  {c.Parts.Length} 段";
+                string when = Clock(c.At) == Clock(c.Until) ? Clock(c.At) : $"{Clock(c.At)} – {Clock(c.Until)}";
+                block.ToolTip = $"{row.App}    {when}\n使用 {Overview.Minutes(c.Used)}  ·  {c.Parts.Length} 段";
                 ToolTipService.SetInitialShowDelay(block, 100);
                 int pos = (int)Math.Round((c.At - start) * (double)Cells / span);
                 At(cells, block, pos);
@@ -51,15 +69,18 @@ public partial class Dashboard
         }
         else
         {
-            var group = row.Audio.HasValue ? report.Companions : report.Rows;
-            double ratio = (double)row.Duration / group[0].Duration;
+            long maximum = row.Audio.HasValue ? report.Companions[0].Duration :
+                Math.Max(report.Rows[0].Duration, report.SummaryRows[^1].Duration);
+            double ratio = (double)row.Duration / maximum;
             var track = new Grid { Height = 10 };
             track.ColumnDefinitions.Add(new() { Width = new(ratio, GridUnitType.Star) });
             track.ColumnDefinitions.Add(new() { Width = new(1 - ratio, GridUnitType.Star) });
             track.Children.Add(new Border { CornerRadius = new(5), Background = B(color), MinWidth = 2 });
             At(line, Wrap(track, Soft, 5, new(0)), 1);
         }
-        var button = Btn(line, row.App + " · 查看时段明细", () => ShowDetails(row, color));
+        var button = groupRow
+            ? Btn(line, "展开或收起其他短时使用", ToggleBrief)
+            : Btn(line, row.App + " · 查看时段明细", () => ShowDetails(row, color));
         button.HorizontalContentAlignment = H.Stretch; button.Padding = new(22, 0, 12, 0);
         button.HorizontalAlignment = H.Stretch; button.ToolTip = null;
         Rows.Children.Add(new Border { BorderBrush = B(Rule), BorderThickness = new(0, 0, 0, 1), Child = button });
@@ -99,7 +120,7 @@ public partial class Dashboard
         }
         if (!report.Single && dateOfRow == null)
         {
-            DockTop(Details, Wrap(Stack(T(Overview.Duration(row.Duration), 30, Accent, 600),
+            DockTop(Details, Wrap(Stack(T(Overview.Minutes(row.Duration), 24, Accent, 600),
                 T("所选日期合计", 13, Muted)), Soft, 10, new(16)));
             DockTop(Details, Wrap(T("选择有记录的日期，查看该应用当天明细", 13, Muted), Paper, 0, new(0, 16, 0, 8)));
             SelectDetailDate(row, color);

@@ -110,9 +110,24 @@ public partial class Dashboard
         Rows.SizeChanged += (_, _) => AlignHeader();
     }
 
+    readonly List<TextBlock> values = [];
+    Ellipse ratioRing = null!;
+    const double RingLength = 46 * Math.PI / 6;
+
+    void UpdateCounters(Snapshot current)
+    {
+        double ratio = current.Awake <= 0 ? 0 : Math.Clamp((double)current.Focus / current.Awake, 0, 1);
+        values[0].Text = Overview.Duration(current.Focus);
+        values[1].Text = Overview.Duration(Math.Max(0, current.Awake - current.Focus));
+        values[2].Text = Overview.Duration(current.Awake);
+        values[3].Text = current.Awake > 0 ? ratio.ToString("P0") : "—";
+        ratioRing.StrokeDashArray = new DoubleCollection([RingLength * ratio, RingLength * 2]);
+    }
+
     void RenderTimeline()
     {
         Stats.Children.Clear();
+        values.Clear();
         Stat("前台使用", report.Focus, Accent, "\uE7F4");
         Stat("闲置时间", report.Idle, Ink, "\uE916");
         Stat("记录总时长", report.Awake, Ink, "\uE823");
@@ -123,6 +138,7 @@ public partial class Dashboard
     {
         var label = T(name, 13, Muted, 500);
         var number = T(value, value.Length > 8 ? 24 : 28, color, 600);
+        values.Add(number);
         number.FontFamily = new("Segoe UI Variable Display, Segoe UI");
         number.Margin = new(0, 4, 0, 0);
         var row = Line();
@@ -130,12 +146,11 @@ public partial class Dashboard
         {
             var ring = new Grid { Height = 52, Width = 52 };
             ring.Children.Add(new Ellipse { Stroke = B(Soft), StrokeThickness = 6 });
-            var length = 46 * Math.PI / 6;
-            ring.Children.Add(new Ellipse
+            ring.Children.Add(ratioRing = new Ellipse
             {
                 Stroke = B(Accent),
                 StrokeThickness = 6,
-                StrokeDashArray = new DoubleCollection([length * report.Ratio, length * 2]),
+                StrokeDashArray = new DoubleCollection([RingLength * report.Ratio, RingLength * 2]),
                 RenderTransformOrigin = new(.5, .5),
                 RenderTransform = new RotateTransform(-90)
             });
@@ -176,7 +191,7 @@ public partial class Dashboard
         Actions.Children.Add(T("应用活动", 18, Ink, 650));
         if (report.IsEmpty)
         {
-            var message = "这段时间暂无应用记录";
+            var message = report.HiddenFocus > 0 ? "这段时间只使用了已隐藏的应用，用时已计入上方总计" : "这段时间暂无应用记录";
             Rows.Children.Add(Wrap(T(message, 15, Muted), Paper, 0, new(22, 30, 0, 30)));
             return;
         }
@@ -219,9 +234,12 @@ public partial class Dashboard
         else At(axis, T("组内时长对比", 12, Muted), 1);
         var duration = T("总时长 ↓", 13, Muted, 600); duration.HorizontalAlignment = H.Right;
         At(axis, duration, 2); Axis.Children.Add(axis); AlignHeader();
-        for (int i = 0; i < report.Rows.Length; i++) AddRow(report.Rows[i], i);
+        for (int i = 0; i < report.SummaryRows.Length; i++) AddRow(report.SummaryRows[i], i);
+        if (briefExpanded)
+            for (int i = 0; i < report.Brief.Length; i++)
+                AddRow(report.Brief[i], report.SummaryRows.Length + i, true);
         if (report.Rows.Length == 0)
-            Rows.Children.Add(Wrap(T("没有前台使用记录", 14, Muted), Paper, 0, new(22, 18, 0, 18)));
+            Rows.Children.Add(Wrap(T(report.HiddenFocus > 0 ? "前台应用已隐藏，用时已计入上方总计" : "没有前台使用记录", 14, Muted), Paper, 0, new(22, 18, 0, 18)));
         if (report.Companions.Length > 0) Rows.Children.Add(new Border
         {
             Background = (Brush)Resources["Subtle"],
@@ -249,7 +267,7 @@ public partial class Dashboard
         var g = new Grid();
         g.ColumnDefinitions.Add(new() { Width = new GridLength(208) });
         g.ColumnDefinitions.Add(new() { Width = new GridLength(1, GridUnitType.Star) });
-        g.ColumnDefinitions.Add(new() { Width = new GridLength(126) });
+        g.ColumnDefinitions.Add(new() { Width = new GridLength(152) });
         return g;
     }
     static void At(Grid g, UIElement e, int col) { Grid.SetColumn(e, col); g.Children.Add(e); }

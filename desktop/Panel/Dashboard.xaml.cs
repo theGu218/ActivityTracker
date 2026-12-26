@@ -14,11 +14,21 @@ public partial class Dashboard : Window
     private readonly DispatcherTimer timer = new() { Interval = TimeSpan.FromSeconds(3) };
     private readonly SemaphoreSlim requests = new(1);
     private Overview? model;
-    private int failures, period;
+    private int failures, period, quickReads;
     private Period? custom;
     private DateOnly? anchor;
     private (int, bool, int)? navigation;
-    private bool dark;
+    private bool dark, briefExpanded;
+
+    private void ToggleBrief()
+    {
+        briefExpanded = !briefExpanded;
+        if (report.Data.Display.Layout == 0) Table();
+        else RenderBoard();
+    }
+
+    private void RenderBoard() =>
+        Host.Child = new Board(report, dark, EditApp, SelectDay, briefExpanded, ToggleBrief);
     private static DateOnly Now => DateOnly.FromDateTime(DateTime.Today);
 
     public Dashboard()
@@ -45,7 +55,11 @@ public partial class Dashboard : Window
         };
         timer.Tick += async (_, _) =>
         {
-            if (!Overlay.IsVisible && WindowState != WindowState.Minimized && IsEnabled && !editing && !exiting && requests.CurrentCount > 0) await Refresh();
+            if (Overlay.IsVisible || WindowState == WindowState.Minimized || !IsEnabled || editing ||
+                exiting || requests.CurrentCount == 0) return;
+            bool counters = failures == 0 && model is { Single: true } && first == Now &&
+                model.Data.Display.Layout == 0 && quickReads < 2;
+            await Refresh(counters ? Bridge.ReadCounters : ActionId.Report);
         };
         Closing += OnClosing;
         Closed += (_, _) =>
@@ -188,7 +202,18 @@ public partial class Dashboard : Window
         try
         {
             if (!IsLoaded) return;
-            if (action != ActionId.Report)
+            if (action == Bridge.ReadCounters)
+            {
+                var counters = await Bridge.Send(action, 2500);
+                if (!IsLoaded || model == null || !model.Single || first != Now) return;
+                if (counters.Paused == model.Data.Paused && counters.SaveFailed == model.Data.SaveFailed)
+                {
+                    quickReads++;
+                    UpdateCounters(counters);
+                    return;
+                }
+            }
+            else if (action != ActionId.Report)
             {
                 var reply = await Bridge.Send(action, 7000, display: options);
                 if (reply.SettingsError != null)
@@ -225,6 +250,7 @@ public partial class Dashboard : Window
         var next = new Overview(snapshot);
         if (next.Range != model?.Range || snapshot.Display.Layout != model?.Data.Display.Layout)
         {
+            briefExpanded = false;
             zoom = offset = 0;
             Scroll.ScrollToTop();
             Overlay.Visibility = Visibility.Collapsed;
@@ -234,14 +260,17 @@ public partial class Dashboard : Window
         int layout = Math.Min(display.Layout, LayoutNames.Length - 1);
         dark = display.Theme == 2 || (display.Theme == 0 && SystemDark());
         if (navigation != (layout, dark, display.Hue)) Palette(layout, dark, display.Hue);
-        timer.Interval = TimeSpan.FromSeconds(next.Single && next.Range.Last == Now ? 3 : 15);
+        quickReads = 0;
+        timer.Interval = TimeSpan.FromSeconds(next.Single && next.Range.Last == Now ? (layout == 0 ? 1 : 3) : 15);
         SettingsButton.IsEnabled = Toggle.IsEnabled = Theme.IsEnabled = true;
         Toggle.Content = snapshot.Paused ? "继续记录" : "暂停记录";
         Theme.Content = display.Theme switch { 1 => "\uE706", 2 => "\uE708", _ => "\uE7F4" };
         Theme.ToolTip = $"主题 · {Themes[display.Theme]}，切换到{Themes[(display.Theme + 1) % Themes.Length]}";
         Status.Text = snapshot.SaveFailed ? "保存失败，等待重试" : snapshot.Paused ? "已暂停" : "正在记录";
         Lamp.Fill = snapshot.SaveFailed ? Brushes.OrangeRed : snapshot.Paused ? Brushes.DarkGoldenrod : Brushes.SeaGreen;
-        Note.Text = "仅存本机    ·    音频检测 " + snapshot.AudioStatus;
+        Note.Text = "仅存本机    ·    音频检测 " + snapshot.AudioStatus +
+            (display.Excluded.Contains("activitytracker.panel.exe") ? "    ·    已手动排除本看板" :
+             next.HiddenFocus > 0 ? $"    ·    前台使用含已隐藏应用 {Overview.Minutes(next.HiddenFocus)}" : "");
         Headline.Text = period switch
         {
             1 => anchor == null ? "本周" : "周概览",
@@ -274,7 +303,7 @@ public partial class Dashboard : Window
         else
         {
             Rows.Children.Clear();
-            Host.Child = new Board(next, dark, EditApp, SelectDay);
+            RenderBoard();
         }
     }
 

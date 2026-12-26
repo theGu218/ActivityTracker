@@ -9,7 +9,19 @@ public enum ActionId : byte { Read, Pause, Resume, Show, Exit, SetAllowlist, Rep
 public record DeletionImpact(DateOnly Cutoff, DateOnly? First, DateOnly? Last, int Count);
 public record Period(DateOnly First, DateOnly Last);
 public record DailyFocus(DateOnly Day, long Focus);
-public record AppTotal(string Key, long Focus, long Audio, long Standby);
+public record AppTotal(string Key, long Focus, long Audio, long Standby)
+{
+    [System.Text.Json.Serialization.JsonInclude]
+    internal bool ShortOnly { get; init; }
+}
+
+internal static class UsageThreshold
+{
+    internal const long Continuous = 30_000, Daily = 180_000;
+
+    internal static bool Qualifies(long total, long longest) => total >= Daily || longest >= Continuous;
+}
+
 public record AppLabel(string Name, string Category);
 public record DisplayOptions
 {
@@ -23,6 +35,10 @@ public record DisplayOptions
     public bool ExemptAudio { get; init; } = true;
     public Dictionary<string, string> Aliases { get; init; } = [];
     public string[] Excluded { get; init; } = [];
+    [System.Text.Json.Serialization.JsonInclude]
+    internal bool AppliedSystemDefaults { get; init; } // 识别上一版自动写入排除名单的默认项
+    [System.Text.Json.Serialization.JsonInclude]
+    internal string[]? HiddenApps { get; init; }
     // 仅在设置提交时随同发送，仍使用原 standby 项保存。
     public string[]? StandbyKeys { get; init; }
     public int CloseMode { get; init; }
@@ -35,8 +51,10 @@ public record DisplayOptions
         Aliases is { Count: <= 256 } && Aliases.All(x => AppRules.IsKey(x.Key) &&
             AppRules.IsKey(x.Value) && !Aliases.ContainsKey(x.Value)) &&
         Excluded is { Length: <= 256 } && Excluded.All(x => AppRules.IsKey(x) && !Aliases.ContainsKey(x)) &&
-        (StandbyKeys == null || StandbyKeys.Length <= 64 && StandbyKeys.All(x =>
+        (HiddenApps == null || HiddenApps.Length <= 256 && HiddenApps.All(x =>
             AppRules.IsKey(x) && !Excluded.Contains(x) && !Aliases.ContainsKey(x))) &&
+        (StandbyKeys == null || StandbyKeys.Length <= 64 && StandbyKeys.All(x =>
+            AppRules.IsKey(x) && !Excluded.Contains(x) && HiddenApps?.Contains(x) != true && !Aliases.ContainsKey(x))) &&
         Labels is { Count: <= 256 } && Labels.All(x => x.Key.Length is > 0 and <= 260 &&
             x.Value is { Name.Length: <= 60, Category.Length: <= 24 });
 }
@@ -59,6 +77,9 @@ public record Snapshot(int Agent, int Window, bool Paused, bool SaveFailed, long
 
 public static class Bridge
 {
+    // 本机看板内部轻量读命令，和原来的 Read 分开，避免每秒传输全天时段。
+    internal const ActionId ReadCounters = (ActionId)0x80;
+
     public static readonly Guid CheckId = Guid.TryParseExact(
         Environment.GetEnvironmentVariable("ACTIVITYTRACKER_CHECK"), "N", out var id) ? id : Guid.Empty;
     public static readonly string Name = $"ActivityTracker.Preview.{WindowsIdentity.GetCurrent().User}.{CheckId:N}";

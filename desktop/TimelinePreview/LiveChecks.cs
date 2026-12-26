@@ -12,10 +12,18 @@ static partial class Program
         var sample = Samples.Load(today, today).Data;
         var options = sample.Display with { Theme = 1 };
         bool paused = false;
+        int counterReads = 0;
         var week = today.AddDays(-((int)today.DayOfWeek + 6) % 7);
         var month = new DateOnly(today.Year, today.Month, 1);
         Snapshot Respond(ActionId action, string[]? names, Period? range, DisplayOptions? display)
         {
+            if (action != ActionId.Report && action != ActionId.Pause && action != ActionId.Resume &&
+                action != ActionId.SetDisplay)
+            {
+                counterReads++;
+                long advance = paused ? 0 : counterReads * 1000;
+                return new Snapshot(1, 1, paused, false, sample.Awake + advance, sample.Focus + advance, []);
+            }
             if (action == ActionId.SetDisplay) options = display!;
             if (action is ActionId.Pause or ActionId.Resume) paused = action == ActionId.Pause;
             if (range?.First == DateOnly.MinValue) range = new(today.AddDays(-40), today);
@@ -41,10 +49,23 @@ static partial class Program
             view.Show();
             await Until(() => view.Rows.Children.Count > 5, "主窗口加载时间轴");
             Save("today");
+            var original = FirstRow();
+            var number = (TextBlock)((StackPanel)((StackPanel)((Border)view.Stats.Children[0]).Child).Children[0]).Children[1];
+            await Task.Delay(1450);
+            Require(counterReads == 1 && original == FirstRow() &&
+                number.Text == Overview.Duration(sample.Focus + 1000), "首秒更新顶部数字，列表未重绘");
             Require(view.SettingsButton.IsEnabled && view.Tabs.Children.Count >= 3, "设置和布局入口");
             double y = view.Axis.TranslatePoint(new(), view.Root).Y;
             view.Scroll.ScrollToBottom();
             Save("scrolled");
+            var count = view.Rows.Children.Count;
+            Button Group() => view.Rows.Children.OfType<Border>().Select(b => b.Child).OfType<Button>()
+                .Single(b => System.Windows.Automation.AutomationProperties.GetName(b).Contains("其他短时使用"));
+            Click(Group());
+            Save("brief");
+            Require(view.Rows.Children.Count == count + 2, "展开两项短时使用");
+            Click(Group());
+            Require(view.Rows.Children.Count == count, "收起短时应用");
             Require(view.Scroll.VerticalOffset > 0 && view.Axis.TranslatePoint(new(), view.Root).Y == y, "固定表头");
             view.Scroll.ScrollToTop();
             Click(FirstRow());
@@ -67,6 +88,9 @@ static partial class Program
             Click((Button)view.Overlay.Children[0]);
             Click(view.Toggle);
             await Until(() => view.Status.Text == "已暂停", "暂停");
+            var pausedCard = view.Stats.Children[0];
+            await Task.Delay(1200);
+            Require(view.Status.Text == "已暂停" && view.Stats.Children[0] == pausedCard, "暂停后数字保持不变");
             Click(view.Toggle);
             await Until(() => view.Status.Text == "正在记录", "继续记录");
             Click(view.Previous);

@@ -5,6 +5,32 @@ namespace ActivityTracker;
 
 public sealed partial class History
 {
+    // 只按完整标识匹配。首次加载旧设置时保留用户明确配置的分组和挂机规则。
+    private static readonly string[] SystemApps =
+    [
+        "explorer.exe", "shellhost.exe", "shellexperiencehost.exe", "searchhost.exe",
+        "searchapp.exe", "startmenuexperiencehost.exe", "textinputhost.exe",
+        "asmonitorcontrol.exe", "screentest.exe", "photolaunch.exe", "tuckdock.exe",
+        "activitytracker.exe", "activitytracker.panel.exe", "timelinepreview.exe"
+    ];
+
+    private DisplayOptions ApplyDefaults(DisplayOptions options)
+    {
+        if (options.HiddenApps != null) return options;
+        var configured = LoadAllowlist().Concat(options.Aliases.Keys).Concat(options.Aliases.Values).ToHashSet();
+        // 旧版已将内置名单并入 Excluded。以前已恢复显示的项目继续显示。
+        // 更早版本未应用过默认项，已有排除均为用户指定，不能改成隐藏。
+        var candidates = SystemApps.Except(configured);
+        var hidden = options.AppliedSystemDefaults
+            ? candidates.Intersect(options.Excluded).ToArray()
+            : candidates.Except(options.Excluded).ToArray();
+        return options with
+        {
+            HiddenApps = hidden,
+            Excluded = options.Excluded.Except(hidden).ToArray()
+        };
+    }
+
     public DisplayOptions LoadDisplay()
     {
         using var cmd = Command("SELECT value FROM settings WHERE key='display'");
@@ -13,11 +39,11 @@ public sealed partial class History
             try
             {
                 var saved = JsonSerializer.Deserialize<DisplayOptions>(text);
-                if (saved?.Valid() == true) return saved;
+                if (saved?.Valid() == true) return ApplyDefaults(saved);
             }
             catch (JsonException) { /* 异常配置回到默认布局，不影响计时 */ }
         }
-        return new();
+        return ApplyDefaults(new());
     }
 
     public string[] Catalog()
@@ -67,6 +93,7 @@ public sealed partial class History
             range = new(start, range.Last);
         }
 
+        // 隐藏是显示偏好。所有已记录的前台时段均计入总计、趋势和占比。
         bool single = range.First == range.Last;
         var from = single && range.Last.DayNumber >= 6 ? range.Last.AddDays(-6) : range.First;
         Dictionary<DateOnly, long> points = [];
@@ -98,16 +125,24 @@ public sealed partial class History
                 Spans = day.Spans.ToArray(), Background = day.Background.ToArray() };
         }
 
+        // 多日总量用于排行，资格按每一天判断。未落盘的尾段可能和库中上一段连续。
+        HashSet<string> qualified = [];
+        using var continuous = Command("""
+            SELECT DISTINCT app FROM segments WHERE day BETWEEN @p0 AND @p1 AND duration >= @p2
+            """, range.First, range.Last, UsageThreshold.Continuous);
+        using (var reader = continuous.ExecuteReader())
+            while (reader.Read()) qualified.Add(reader.GetString(0));
         Dictionary<string, AppTotal> apps = [];
         using var totals = Command("""
-            SELECT app,SUM(focus),SUM(audio),SUM(standby) FROM usage
+            SELECT app,SUM(focus),SUM(audio),SUM(standby),MAX(focus) FROM usage
             WHERE day BETWEEN @p0 AND @p1 GROUP BY app
             """, range.First, range.Last);
         using (var reader = totals.ExecuteReader())
             while (reader.Read())
             {
                 var app = reader.GetString(0);
-                apps[app] = new(app, reader.GetInt64(1), reader.GetInt64(2), reader.GetInt64(3));
+                if (reader.GetInt64(4) >= UsageThreshold.Daily) qualified.Add(app);
+                Add(app, reader.GetInt64(1), reader.GetInt64(2), reader.GetInt64(3));
             }
         void Add(string app, long focus, long audio, long standby)
         {
@@ -117,11 +152,19 @@ public sealed partial class History
         foreach (var (date, delta) in pending)
         {
             if (date < range.First || date > range.Last) continue;
+            if (delta.Spans.Count > 0)
+            {
+                var day = date == today.Date ? today : Read(date);
+                foreach (var group in day.Spans.GroupBy(s => s.App))
+                    if (UsageThreshold.Qualifies(group.Sum(s => s.Duration), group.Max(s => s.Duration)))
+                        qualified.Add(group.Key);
+            }
             foreach (var span in delta.Spans) Add(span.App, span.Duration, 0, 0);
             foreach (var span in delta.Background)
                 Add(span.App, 0, span.Audio ? span.Duration : 0, span.Audio ? 0 : span.Duration);
         }
         return snapshot with { Range = range, Trend = trend, Awake = awake,
-            Focus = apps.Values.Sum(x => x.Focus), Totals = apps.Values.ToArray(), Spans = [], Background = [] };
+            Focus = apps.Values.Sum(x => x.Focus), Spans = [], Background = [],
+            Totals = apps.Values.Select(x => x with { ShortOnly = x.Focus > 0 && !qualified.Contains(x.Key) }).ToArray() };
     }
 }
