@@ -44,18 +44,28 @@ static partial class Program
             ShowInTaskbar = false, ShowActivated = false, WindowStartupLocation = WindowStartupLocation.Manual,
             Left = -31000, Top = -31000, Width = 900, Height = 610
         };
+        // CI 的虚拟桌面可能限制原生窗口尺寸。固定外窗，直接改变真实看板的可用区域。
+        var host = new Canvas();
+        view.Content = host;
+        host.Children.Add(view.Root);
+        void ResizeBoard(double width, double height)
+        {
+            view.Root.Width = width;
+            view.Root.Height = height;
+            view.Root.UpdateLayout();
+        }
         Button FirstRow() => (Button)((Border)view.Rows.Children[0]).Child;
         void Save(string file) => Capture(view.Root, output, file);
         try
         {
+            ResizeBoard(884, 570);
             view.Show();
             await Until(() => view.Rows.Children.Count > 5, "主窗口加载时间轴");
             await Until(() => !view.SideScroll.IsVisible && view.Below.Child is StackPanel { Children.Count: 2 },
                 "窄屏启动时排行和分类在列表下方");
-            view.Width = 1320;
-            view.Height = 850;
+            ResizeBoard(1304, 812);
             await Until(() => view.SideScroll.IsVisible && view.Beside.Child is StackPanel { Children.Count: 2 },
-                "宽屏启动验证前等待布局完成");
+                "切到宽屏后排行和分类移至右侧");
             Save("today");
             var rank = Buttons(view.Beside).First();
             Click(rank);
@@ -144,8 +154,7 @@ static partial class Program
             Click(view.Theme);
             await Until(() => view.Theme.ToolTip.ToString()!.Contains("主题 · 深色"), "深色模式");
             Save("dark");
-            view.Width = view.MinWidth;
-            view.Height = view.MinHeight;
+            ResizeBoard(884, 570);
             await Until(() => !view.SideScroll.IsVisible && view.Below.Child != null, "窄窗口将排行和分类移至下方");
             Save("small");
             Click(FirstRow());
@@ -165,8 +174,7 @@ static partial class Program
             }
             Save("zoom");
             Click(Buttons(view.Actions).Single(b => b.ToolTip as string == "显示全天范围"));
-            view.Width = 1320;
-            view.Height = 850;
+            ResizeBoard(1304, 812);
             await Until(() => view.SideScroll.IsVisible && view.Beside.Child != null, "宽窗口并排显示摘要");
             foreach (var style in new[] { 0, 1 })
             foreach (var mode in new[] { 1, 2 })
