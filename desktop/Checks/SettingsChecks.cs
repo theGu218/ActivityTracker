@@ -12,10 +12,13 @@ internal static class SettingsChecks
     {
         var options = new DisplayOptions
         {
-            Layout = 2, Hue = 6, Interval = 5, IdleMinutes = 1, ExemptAudio = false,
+            Layout = 2, Style = 1, Hue = 6, Interval = 5, IdleMinutes = 1, ExemptAudio = false,
             Aliases = new() { ["player.exe"] = "game.exe" }, Excluded = ["wechat"],
             Labels = new() { ["game.exe"] = new("=1+2", "游戏") }
         };
+        Require(System.Text.Json.JsonSerializer.Deserialize<DisplayOptions>("{}")?.Style == 0 &&
+            !(options with { Style = 2 }).Valid() && !(options with { Style = -1 }).Valid(),
+            "旧设置默认暖纸，拒绝未知风格");
         var rules = new AppRules(options, ["game.exe"]);
         Require(options.Valid() && !(options with { Aliases = new() { ["game.exe"] = "game.exe" } }).Valid(),
             "禁止递归进程组");
@@ -57,6 +60,7 @@ internal static class SettingsChecks
             catch (ArgumentException) { }
             Require(history.Read(old).Focus == 1000 && history.LoadDisplay().KeepDays == 0, "未确认拒绝缩短期限");
             history.SavePreferences(options, ["game.exe"]);
+            Require(history.LoadDisplay() is { Style: 1, Hue: 6 }, "墨夜与强调色保存后独立恢复");
             Archive.Write(source, backup, null, options);
             Archive.Write(source, csv, DateOnly.MinValue, options);
             try { Archive.Write(source, backup, null, options); throw new Exception("覆盖已有备份"); }

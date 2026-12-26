@@ -21,7 +21,7 @@ static partial class Program
         {
             try
             {
-                VerifyDensity();
+                VerifyTimeline();
                 await VerifyDashboard(output.FullName);
                 File.WriteAllText(result, "通过");
                 app.Shutdown(0);
@@ -52,9 +52,8 @@ static partial class Program
         Require(done(), step);
     }
 
-    static void Capture(Dashboard view, string output, string file)
+    static void Capture(FrameworkElement root, string output, string file)
     {
-        var root = view.Root;
         root.UpdateLayout();
         var bmp = new RenderTargetBitmap((int)root.ActualWidth, (int)root.ActualHeight, 96, 96, PixelFormats.Pbgra32);
         bmp.Render(root);
@@ -64,8 +63,13 @@ static partial class Program
         encoder.Save(stream);
     }
 
-    static void VerifyDensity()
+    static void VerifyTimeline()
     {
+        Bar[] switches = [new(0, 1000), new(1200, 800), new(5000, 100)];
+        var joined = TimelineRuns.Visible(switches, 100, 100000, 400).ToArray();
+        Require(joined.Length == 2 && joined[0] == new TimeRun(100, 2000, 1700, 2),
+            "紧邻时段合并显示，裁剪边界且不计空隙");
+        Require(TimelineRuns.Visible(switches, 0, 1800, 400).Count() == 2, "放大后分开显示");
         for (int i = 0; i < 50; i++)
         {
             var d = DateOnly.FromDateTime(DateTime.Today).AddDays(-i); var s = Samples.Load(d, d);
@@ -80,8 +84,9 @@ static partial class Program
                     for (int k = 0; k < (1 << z); k++)
                     {
                         var size = 32400000L >> z;
-                        var groups = Density.Cells(r.Spans, a + size * k, a + size * (k + 1), 60).ToArray();
-                        Require(groups.All(c => c.Used > 0 && c.Used <= c.Until - c.At), "时间格越界");
+                        var groups = TimelineRuns.Visible(r.Spans.OrderBy(x => x.Start).ToArray(),
+                            a + size * k, a + size * (k + 1), 320).ToArray();
+                        Require(groups.All(c => c.Used > 0 && c.Used <= c.End - c.Start), "色条越界");
                         sum += groups.Sum(c => c.Used);
                     }
                     Require(sum == r.Duration, $"时长不一致 {d} {r.App} {z} {sum} {r.Duration}");

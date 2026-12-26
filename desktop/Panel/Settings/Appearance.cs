@@ -27,22 +27,24 @@ partial class Settings
             btn.HorizontalContentAlignment = H.Stretch;
             cards[i] = btn;
         }
-        var palette = Line();
-        for (int i = 0; i < colors.Length; i++)
+        var choices = Line();
+        for (int i = 0; i < palette.Accents.Length; i++)
         {
             int k = i;
             var shell = Pad(new Grid(), i == hue ? accent : "#00000000", 21, new Thickness(2));
-            var swatch = Pad(i == hue ? Icon("\uE73E", 14, onAccent) : new Grid(), dark ? pastels[i] : colors[i], 18, new Thickness(6), Paper, 2);
+            var swatch = Pad(i == hue ? Icon("\uE73E", 14, onAccent) : new Grid(), palette.Accents[i], 18, new Thickness(6), Paper, 2);
             swatch.Width = swatch.Height = 34; shell.Child = swatch;
             var button = Btn(shell, () => { hue = k; ShowPage(); }, swatches[i]); button.Margin = M(8);
-            palette.Children.Add(button);
+            choices.Children.Add(button);
         }
         return Stack(Header("看板布局", "切换布局会保留当前日期范围"),
             Cols("* 14 * 14 *", cards[0], new Grid(), cards[1], new Grid(), cards[2]),
             Header("外观"),
-            Group(Row("\uE793", "颜色模式", "看板和设置中心使用相同的模式",
+            Group(Row("\uE771", "界面风格", "暖纸采用柔和的纸色，墨夜采用等宽数字",
+                Segment(["暖纸", "墨夜"], visualStyle, n => visualStyle = n)),
+                Row("\uE793", "颜色模式", "看板和设置中心使用相同的模式",
                 Segment(["跟随系统", "浅色", "深色"], theme, n => theme = n, ["\uE7F4", "\uE706", "\uE708"])),
-                Row("\uE790", "强调色", swatches[hue], palette)),
+                Row("\uE790", "强调色", swatches[hue], choices)),
             Header("预览"),
             Group(Row("\uE823", "今日专注", "示例数据，切换布局和颜色即可预览",
                 Line(Place(T("03:00:00", 23, accent, 600), M(0, 0, 20)),
@@ -69,12 +71,12 @@ partial class Settings
             f.Segments.Add(new ArcSegment(P(b), new Size(radius, radius), 0, b - a > 180, SweepDirection.Clockwise, true));
             Put(new System.Windows.Shapes.Path { Data = new PathGeometry([f]), Stroke = B(ink), StrokeThickness = weight }, 0, 0);
         }
-        string blue = dark ? "#81ABFF" : "#5A85DC", purple = dark ? "#BF9AFA" : "#9362CF", faint = dark ? "#435268" : "#CCD6E0";
-        string alt = dark ? "#FFBD78" : "#DF9135";
+        string blue = palette.Blue, purple = palette.Purple, faint = palette.Line;
+        string alt = palette.Category(1, hue);
         if (n < 2)
         {
             double w = n == 0 ? 43 : 18;
-            R(0, 0, w, 147, n == 0 ? Side : "#232B49");
+            R(0, 0, w, 147, Side);
             R(5, 7, 8, 8, accent, 3); Arc(9, 11, 2.5, 0, 359, onAccent, 0.9);
             if (n == 0) R(16, 10, 22, 2.5, Ink, 1);
             for (int j = 0; j < 5; j++)
@@ -95,17 +97,17 @@ partial class Settings
                 R(53 + i * 47, 26, 16, 2.4, faint, 1);
                 Text(times[i], 53 + i * 47, 30, 9.5, i == 0 ? accent : Ink);
             }
-            for (int j = 0; j < 15; j++) R(197 + j * 3, 29, 1.7, 10, j < 11 ? accent : Edge, 1);
-            R(53, 49, 186, 1, rule); R(53, 57, 22, 3, Ink);
-            for (int j = 0; j < 5; j++) R(99 + j * 29, 58, 9, 2, faint);
-            for (int i = 0; i < 4; i++)
+            Text("75%", 202, 30, 9, Ink);
+            R(53, 49, 186, 1, rule);
+            for (int i = 0; i < 5; i++)
             {
-                double y = 68 + i * 13 + (i > 1 ? 12 : 0);
-                string col = new[] { accent, blue, blue, purple }[i]; R(54, y, 6, 6, col, 2); R(63, y + 2, i % 2 == 0 ? 29 : 20, 2, Hint, 1);
-                R(103, y, 115, 6, Side, 2); R(103 + new[] { 0, 57, 0, 28 }[i], y, new[] { 57, 29, 115, 87 }[i], 6, col, 2);
-                R(225, y + 2, 14, 2, Ink, 1);
+                double y = 62 + i * 15;
+                R(54, y, 6, 6, accent, 2); R(63, y + 2, 20, 2, Hint, 1);
+                R(88, y, 88, 6, palette.Track, 2);
+                R(90 + 5 * i, y, 18 - i * 3, 6, palette.Accents[hue], 2);
+                R(138 + 7 * i, y, 10 - i, 6, palette.Accents[hue], 2);
+                R(188, y + 1, 48 - i * 8, 3, palette.Accents[hue], 1);
             }
-            R(53, 95, 186, 1, rule); R(54, 134, 185, 6, Bg, 2);
         }
         if (n == 1)
         {

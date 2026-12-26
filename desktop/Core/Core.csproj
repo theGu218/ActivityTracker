@@ -2,6 +2,7 @@
   <ItemGroup>
     <InternalsVisibleTo Include="ActivityTracker" />
     <InternalsVisibleTo Include="Checks" />
+    <InternalsVisibleTo Include="TimelinePreview" />
     <InternalsVisibleTo Include="ActivityTracker.Panel" />
   </ItemGroup>
 </Project>

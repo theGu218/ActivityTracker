@@ -15,22 +15,21 @@ internal partial class Settings : Window
     readonly Snapshot initial;
     bool saving;
     bool dark;
-    int hue;
-    static readonly string[] colors = ["#007D70", "#1D6BC2", "#5655C2", "#8A4DB2", "#BC466D", "#B2571D", "#68723A"];
-    static readonly string[] pastels = ["#62D9C3", "#86BBFF", "#AAA8FF", "#D3A1FA", "#F09ABA", "#F4B277", "#B9CB78"];
-    static readonly string[] swatches = ["松石绿", "湖水蓝", "靛青", "紫藤", "玫瑰红", "琥珀橙", "橄榄绿"];
-    internal static string ColorFor(int hue, bool dark) => dark ? pastels[hue] : colors[hue];
+    int hue, visualStyle;
     static readonly string[] looks = ["时间轴", "数据分析", "专注表盘"];
-    string Bg => dark ? "#161C26" : "#F5F7FA";
-    string Side => dark ? "#111720" : "#ECF1F6";
-    string Paper => dark ? "#202937" : "#FFFFFF";
-    string Edge => dark ? "#35404F" : "#DEE5EB";
-    string rule => dark ? "#323E4E" : "#E9EDF1";
-    string Ink => dark ? "#F0F4FA" : "#182637";
-    string Hint => dark ? "#ACBBCC" : "#57697E";
-    string accent => ColorFor(hue, dark);
-    string onAccent => dark ? "#142131" : "#FFFFFF";
-    string Tint => dark ? "#30" + accent[1..] : "#1B" + accent[1..];
+    string[] swatches => [visualStyle == 0 ? "陶土橙" : "琥珀", "松针绿", "灰蓝", "莓紫", "玫瑰",
+        visualStyle == 0 ? "赭黄" : "珊瑚", "橄榄"];
+    Look palette => Look.For(visualStyle, dark);
+    string Bg => palette.Bg;
+    string Side => palette.Rail;
+    string Paper => palette.Card;
+    string Edge => palette.Line;
+    string rule => palette.Line;
+    string Ink => palette.Ink;
+    string Hint => palette.Muted;
+    string accent => palette.StrongColors[hue];
+    string onAccent => palette.OnAccent;
+    string Tint => "#24" + palette.Accents[hue][1..];
     static SolidColorBrush B(string hex) { var b = new SolidColorBrush((Color)ColorConverter.ConvertFromString(hex)); b.Freeze(); return b; }
     static Thickness M(double left = 0, double top = 0, double right = 0, double bottom = 0) => new(left, top, right, bottom);
     static T Place<T>(T e, Thickness m) where T : FrameworkElement { e.Margin = m; return e; }
@@ -191,7 +190,7 @@ internal partial class Settings : Window
         last.HorizontalAlignment = H.Right; last.Margin = M(0, 22);
         box.Children.Add(last);
         var face = Pad(box, Paper, 13, new Thickness(24), Edge); face.Width = width; face.VerticalAlignment = V.Center;
-        overlay = new Border { Background = B("#65071221"), Child = face };
+        overlay = new Border { Background = B("#65000000"), Child = face };
         KeyboardNavigation.SetTabNavigation(overlay, KeyboardNavigationMode.Cycle);
         root.Children.Add(overlay);
         shell.IsEnabled = false;

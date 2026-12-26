@@ -22,7 +22,7 @@ internal partial class Board
             string label = timed ? Clock(first + (last - first) * i / 48, last - first < 600000) : $"{i / 12 * 25}%";
             Mid(label, p.X, p.Y, 14, Hint, 500, Digit);
         }
-        Arc(x, y, radius, 225, 495, night ? "#374659" : "#E4EAF0", 22, false);
+        Arc(x, y, radius, 225, 495, Soft, 22, false);
         double cursor = 225;
         foreach (var row in model.ClockRows)
         {
@@ -47,7 +47,7 @@ internal partial class Board
         }
         Mid("专注时长", x, y - 63, 16, Hint, 500, CN);
         Mid(Overview.Minutes(model.Data.Focus), x, y - 9, model.Focus.Length > 8 ? 19 : 23, Text, 550, Digit);
-        Mid(model.Data.Awake > 0 ? $"占记录时间的 {model.Ratio:P0}" : "暂无记录", x, y + 45, 14, Accent, 550);
+        Mid(model.Data.Awake > 0 ? $"占记录时间的 {model.Ratio:P0}" : "暂无记录", x, y + 45, 14, look.StrongColors[model.Data.Display.Hue], 550);
         Mid($"记录  {Overview.Minutes(model.Data.Awake)}", x - 96, 416, 15, Text, 550);
         Line(x, 404, x, 428);
         Mid($"闲置  {Overview.Minutes(model.Data.Awake - model.Data.Focus)}", x + 96, 416, 15, Text, 550);
@@ -75,7 +75,7 @@ internal partial class Board
                 var color = ColorFor(row);
                 AppName(row, 568, top - 9, 300);
                 string type = row.Audio switch { true => "音频", false => "挂机", _ => row.Category };
-                var label = T(type, 568, top + 15, 13, color, 500);
+                var label = T(type, 568, top + 15, 13, Hint, 500);
                 label.Width = 90;
                 label.TextTrimming = TextTrimming.CharacterEllipsis;
                 if (row.Spans.Length > 0)

@@ -9,14 +9,14 @@ namespace ActivityTracker;
 
 public partial class Dashboard
 {
-    void AddRow(Row row, int index, bool nested = false)
+    void AddRow(Row row, bool nested = false)
     {
         bool groupRow = row.Key.Length == 0;
-        var color = groupRow ? Muted : (dark ? Pastel : Colors)[index % Colors.Length];
-        var line = Columns(); line.Height = 53;
+        var color = groupRow ? Muted : row.Audio switch { true => look.Blue, false => look.Purple, _ => Accent };
+        var line = Columns(); line.Height = 48;
         var title = T(groupRow ? $"{row.App}  ·  {report.Brief.Length}" : row.App,
-            nested ? 13 : 14, nested ? Muted : Ink, 550);
-        title.MaxWidth = row.Audio.HasValue ? 107 : nested ? 123 : 143;
+            nested ? 12 : 13, nested ? Muted : Ink, 500);
+        title.MaxWidth = NameWidth - (row.Audio.HasValue ? 78 : nested ? 64 : 44);
         title.ToolTip = groupRow ? "单次不足 30 秒且当天累计不足 3 分钟" : row.App;
         var name = Line();
         if (nested) name.Children.Add(Space(20));
@@ -30,42 +30,17 @@ public partial class Dashboard
             name.Children.Add(icon);
         }
         else name.Children.Add(AppBadges.Logo(row.Key));
-        name.Children.Add(Space(12));
+        name.Children.Add(Space(8));
         name.Children.Add(title);
         if (row.Audio != null) name.Children.Add(T(row.Audio.Value ? "  音频" : "  挂机", 12, Muted));
         line.Children.Add(name);
-        var total = T(Overview.Minutes(row.Duration), 14, Ink, 600);
+        var total = T(Overview.Minutes(row.Duration), 13, Ink, 500);
+        total.FontFamily = new(look.Digits);
         total.HorizontalAlignment = H.Right;
         At(line, total, 2);
         if (Time)
         {
-            var track = new Grid { Height = 21, VerticalAlignment = V.Center };
-            int n = Ticks;
-            for (int i = 0; i < n; i++)
-            {
-                track.ColumnDefinitions.Add(new());
-                At(track, new Border
-                {
-                    BorderBrush = B(Rule),
-                    BorderThickness = new(1, 0, i == n - 1 ? 1 : 0, 0),
-                    Background = B(dark ? "#202E41" : "#F4F7FA")
-                }, i);
-            }
-            var cells = new Grid { Margin = new(0, 1, 0, 1) };
-            for (int i = 0; i < Cells; i++) cells.ColumnDefinitions.Add(new());
-            foreach (var c in Density.Cells(row.Spans, start, start + span, Cells))
-            {
-                double ratio = (double)c.Used / (c.Until - c.At);
-                var fill = B(color).Clone(); fill.Opacity = Math.Clamp(.22 + .78 * ratio, 0, 1);
-                var block = new Border { Background = fill, Margin = new(.5, 0, .5, 0), CornerRadius = new(2) };
-                string when = Clock(c.At) == Clock(c.Until) ? Clock(c.At) : $"{Clock(c.At)} – {Clock(c.Until)}";
-                block.ToolTip = $"{row.App}    {when}\n使用 {Overview.Minutes(c.Used)}  ·  {c.Parts.Length} 段";
-                ToolTipService.SetInitialShowDelay(block, 100);
-                int pos = (int)Math.Round((c.At - start) * (double)Cells / span);
-                At(cells, block, pos);
-            }
-            track.Children.Add(cells); Grid.SetColumnSpan(cells, n);
-            At(line, track, 1);
+            At(line, TimeTrack(row, color), 1);
         }
         else
         {
@@ -81,9 +56,47 @@ public partial class Dashboard
         var button = groupRow
             ? Btn(line, "展开或收起其他短时使用", ToggleBrief)
             : Btn(line, row.App + " · 查看时段明细", () => ShowDetails(row, color));
-        button.HorizontalContentAlignment = H.Stretch; button.Padding = new(22, 0, 12, 0);
+        button.HorizontalContentAlignment = H.Stretch; button.Padding = new(16, 0, 8, 0);
         button.HorizontalAlignment = H.Stretch; button.ToolTip = null;
-        Rows.Children.Add(new Border { BorderBrush = B(Rule), BorderThickness = new(0, 0, 0, 1), Child = button });
+        Rows.Children.Add(new Border { Child = button });
+    }
+
+    Canvas TimeTrack(Row row, string color)
+    {
+        var track = new Canvas { Height = 22, ClipToBounds = true, VerticalAlignment = V.Center };
+        var ordered = row.Spans.OrderBy(s => s.Start).ToArray();
+        long left = start, length = span;
+        var radius = new CornerRadius(look.InkStyle ? 4 : 6);
+        var fill = B(color);
+        track.SizeChanged += (_, _) =>
+        {
+            double width = track.ActualWidth;
+            track.Children.Clear();
+            if (width <= 0) return;
+            track.Children.Add(new Border { Background = B(look.Track), Width = width, Height = 22, CornerRadius = radius });
+            const long hour = 3_600_000;
+            long origin = new DateTimeOffset(first.ToDateTime(TimeOnly.MinValue)).ToUnixTimeMilliseconds();
+            for (long tick = origin + hour; tick < left + length; tick += hour)
+            {
+                if (tick <= left) continue;
+                var guide = new Border { Background = B(Rule), Width = 1, Height = 22 };
+                Canvas.SetLeft(guide, width * (tick - left) / length);
+                track.Children.Add(guide);
+            }
+            foreach (var run in TimelineRuns.Visible(ordered, left, left + length, width))
+            {
+                double w = Math.Min(width, Math.Max(2, width * (run.End - run.Start) / length));
+                var block = new Border { Background = fill, Width = w, Height = 22, CornerRadius = radius };
+                Canvas.SetLeft(block, Math.Min(width - w, width * (run.Start - left) / length));
+                bool precise = length < hour || run.End - run.Start < 60000;
+                string times = $"{Clock(run.Start, precise)} – {Clock(run.End, precise)}";
+                block.ToolTip = $"{row.App}    {times}\n" +
+                    (run.Count > 1 ? $"{run.Count} 段合计 " : "使用 ") + Overview.Minutes(run.Used);
+                ToolTipService.SetInitialShowDelay(block, 100);
+                track.Children.Add(block);
+            }
+        };
+        return track;
     }
 
     Action? fitDetails;
@@ -112,7 +125,7 @@ public partial class Dashboard
         Overlay.Visibility = Visibility.Visible;
         close.Focus();
         if (parent != null)
-            DockTop(Details, Btn(T("‹  返回日期列表", 14, Accent), "返回日期列表", () => ShowDetails(parent, color)));
+            DockTop(Details, Btn(T("‹  返回日期列表", 14, Strong), "返回日期列表", () => ShowDetails(parent, color)));
         if (failed)
         {
             DockTop(Details, T("未获取当天报表，请返回后重试", 14, Muted));
@@ -132,7 +145,7 @@ public partial class Dashboard
             DockTop(Details, T("当天没有该应用的时段记录", 14, Muted));
             return;
         }
-        var title = T($"查看原始时段（{row.Spans.Length} 段）", 14, Accent, 600);
+        var title = T($"查看原始时段（{row.Spans.Length} 段）", 14, Strong, 600);
         var list = new ScrollViewer
         {
             MaxHeight = 230, VerticalScrollBarVisibility = ScrollBarVisibility.Auto,

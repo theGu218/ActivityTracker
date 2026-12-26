@@ -16,6 +16,9 @@ static class Smoke
                     first.Display.HiddenApps.Contains("activitytracker.panel.exe") &&
                     !first.Display.Excluded.Contains("activitytracker.panel.exe"),
                 "新托盘默认对资源管理器和看板计时但隐藏，配置通过管道传递");
+            var changed = await Bridge.Send(ActionId.SetDisplay, display: first.Display with { Style = 1, Theme = 2 });
+            Require(changed.SettingsError == null && (await Bridge.Send(ActionId.Read)).Display is { Style: 1, Theme: 2 },
+                "墨夜深色设置通过托盘保存并读回");
             using var second = Launch("--service");
             Require(second.WaitForExit(5000) && second.ExitCode == 0 && first.Agent == agent.Id &&
                     first.Window == 0 && !first.Paused, "静默启动，重复启动复用后台，无窗口");

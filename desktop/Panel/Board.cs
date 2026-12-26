@@ -38,19 +38,19 @@ internal partial class Board : Canvas
         else DrawClock();
     }
 
-    string Paper => night ? "#151C28" : "#FFFFFF";
-    string Layer => night ? "#1E2736" : "#FFFFFF";
-    string Wash => night ? "#101722" : "#F3F6FA";
-    string Rule => night ? "#303B4C" : "#E5EAF0";
-    string Soft => night ? "#273345" : "#F0F3F7";
-    string Text => night ? "#EFF4FA" : "#182637";
-    string Hint => night ? "#A5B2C6" : "#607086";
-    string Accent => Settings.ColorFor(model.Data.Display.Hue, night);
-    string Second => design switch { 0 => night?"#8BAFFA":"#4E79DC",1=>night?"#50CABB":"#14A299",_=>night?"#F3B86F":"#D08229"};
-    string Blue => night ? "#85B7FF" : "#3975CC";
-    string Purple => night ? "#C59AF8" : "#8853C7";
+    Look look => Look.For(model.Data.Display.Style, night);
+    string Paper => look.Card;
+    string Layer => look.Card;
+    string Wash => look.Bg;
+    string Rule => look.Line;
+    string Soft => look.Track;
+    string Text => look.Ink;
+    string Hint => look.Muted;
+    string Accent => look.Accents[model.Data.Display.Hue];
+    string Blue => look.Blue;
+    string Purple => look.Purple;
     const string BaseFont = "Segoe UI, Microsoft YaHei UI";
-    const string Digit = "Segoe UI Variable Display, Segoe UI, Microsoft YaHei UI";
+    string Digit => look.Digits;
     const string CN = "Microsoft YaHei UI, Segoe UI";
     const string Symbols = "Segoe Fluent Icons, Segoe MDL2 Assets";
     static SolidColorBrush Ink(string code)
@@ -104,7 +104,7 @@ internal partial class Board : Canvas
         var area = Box(x,y,width,height,"#00000000",6);
         area.Cursor = Cursors.Hand;
         area.MouseLeftButtonUp += (_,e) => { e.Handled = true; click(); };
-        area.MouseEnter += (_,_) => area.Fill = Ink("#10008080");
+        area.MouseEnter += (_,_) => area.Fill = Ink(look.Hover);
         area.MouseLeave += (_,_) => area.Fill = Brushes.Transparent;
         Tip(area,help);
         System.Windows.Automation.AutomationProperties.SetName(area,help);
@@ -121,32 +121,15 @@ internal partial class Board : Canvas
             Hit(x-40,y-16,maxWidth+40,32,"展开或收起其他短时使用",toggleBrief);
             return;
         }
-        Logo(row.Key,x-24,y);
+        Add(AppBadges.Logo(row.Key), x - 37.5, y - 13.5);
         Hit(x-40,y-16,maxWidth+40,32,row.App+"  ·  "+row.Category+"  ·  编辑名称和分类",()=>edit(row.Key));
     }
 
-    private string ColorFor(int i) => (i % 6) switch
-    {
-        0 => Accent, 1 => Second, 2 => Purple, 3 => night?"#F4B561":"#BA7812",
-        4 => night?"#F493AE":"#BA446E", _ => night?"#78C1EE":"#2172A5"
-    };
+    private string ColorFor(int i) => look.Category(i, model.Data.Display.Hue);
 
     private string ColorFor(Row row) => row.Audio switch
     {
         true => Blue, false => Purple,
         _ => ColorFor(Array.FindIndex(model.Categories,c=>c.Name==row.Category))
     };
-
-    private void Logo(string key, double cx, double cy, double size=25)
-    {
-        int index = AppArt.Index(key);
-        if (index < 0)
-        {
-            Box(cx-12,cy-12,24,24,Soft,6);
-            var first = System.Globalization.StringInfo.GetNextTextElement(key);
-            Mid(first.ToUpperInvariant(),cx,cy,13,Accent,600);
-            return;
-        }
-        Add(AppArt.Create(index,size),cx-size/2,cy-size/2);
-    }
 }
