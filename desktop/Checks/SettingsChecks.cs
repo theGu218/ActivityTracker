@@ -96,9 +96,24 @@ internal static class SettingsChecks
 
         var link = new StartupLink(dir);
         link.Apply(true, true);
-        Require(link.Read() == (true,true), "隔离目录创建静默启动快捷方式");
+        Require(link.Read() == new StartupLink.State(true, true), "隔离目录创建静默启动快捷方式");
+        var shell = Activator.CreateInstance(Type.GetTypeFromProgID("WScript.Shell")!)!;
+        object shortcut = ((dynamic)shell).CreateShortcut(Path.Combine(dir, "ActivityTracker.Desktop.lnk"));
+        try
+        {
+            ((dynamic)shortcut).TargetPath = Path.Combine(dir, "old-version.exe");
+            ((dynamic)shortcut).Save();
+        }
+        finally
+        {
+            System.Runtime.InteropServices.Marshal.ReleaseComObject(shortcut);
+            System.Runtime.InteropServices.Marshal.ReleaseComObject(shell);
+        }
+        Require(link.Read() is { Enabled: false, Stale: true, Hidden: true }, "不能将目标已失效的快捷方式显示为正常启用");
+        link.Apply(true, true);
+        Require(link.Read() == new StartupLink.State(true, true), "修复后仍然静默启动");
         link.Apply(true, false);
-        Require(link.Read() == (true,false), "快捷方式可切换到展示看板");
+        Require(link.Read() == new StartupLink.State(true, false), "快捷方式可切换到展示看板");
         link.Apply(false, false);
         Require(!link.Read().Enabled, "仅移除测试目录中的专用快捷方式");
     }

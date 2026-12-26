@@ -147,7 +147,7 @@ partial class Settings
             var result = await Bridge.Send(ActionId.SetDisplay, 30000, display: options);
             if (result.SettingsError != null) { Info("未能保存", result.SettingsError); return; }
             appliedDays = options.KeepDays;
-            if (available && (startup != original.Enabled || startup && hidden != original.Hidden))
+            if (available && (removeStale || startup != original.Enabled || startup && hidden != original.Hidden))
             {
                 try { login.Apply(startup, hidden); }
                 catch (Exception)
