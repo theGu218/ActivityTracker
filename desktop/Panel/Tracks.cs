@@ -86,12 +86,13 @@ public partial class Dashboard
             foreach (var run in TimelineRuns.Visible(ordered, left, left + length, width))
             {
                 double w = Math.Min(width, Math.Max(2, width * (run.End - run.Start) / length));
-                var block = new Border { Background = fill, Width = w, Height = 22, CornerRadius = radius };
+                var block = new Border { Background = fill, Width = w, Height = 22, CornerRadius = radius,
+                    Opacity = run.Opacity(length / width) };
                 Canvas.SetLeft(block, Math.Min(width - w, width * (run.Start - left) / length));
                 bool precise = length < hour || run.End - run.Start < 60000;
                 string times = $"{Clock(run.Start, precise)} – {Clock(run.End, precise)}";
                 block.ToolTip = $"{row.App}    {times}\n" +
-                    (run.Count > 1 ? $"{run.Count} 段合计 " : "使用 ") + Overview.Minutes(run.Used);
+                    (run.Count > 1 ? $"{run.Count} 段间歇使用，合计 " : "使用 ") + Overview.Minutes(run.Used);
                 ToolTipService.SetInitialShowDelay(block, 100);
                 track.Children.Add(block);
             }
